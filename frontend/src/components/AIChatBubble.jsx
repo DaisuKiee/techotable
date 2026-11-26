@@ -733,8 +733,10 @@ const AIChatBubble = () => {
         }
         .blo-dot { animation: blo-dot 1.3s ease-in-out infinite; }
         .blo-in  { animation: blo-in .22s ease-out both; }
-        .blo-ring { animation: blo-ring 3.4s ease-out infinite; }
-        .blo-attention { animation: blo-attention 6s ease-in-out infinite; transform-origin: 50% 70%; }
+        /* Attention cues play a few times on load, then rest. Running them
+           forever kept the compositor busy on every page for no real benefit. */
+        .blo-ring { animation: blo-ring 3.4s ease-out 3; }
+        .blo-attention { animation: blo-attention 6s ease-in-out 3; transform-origin: 50% 70%; }
         @media (prefers-reduced-motion: reduce) { .blo-dot, .blo-in, .blo-ring, .blo-attention { animation: none; } }
 
         .blo-md { overflow-wrap: anywhere; }

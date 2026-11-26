@@ -905,7 +905,10 @@ const AppShell = ({ children }) => {
         sidebarExpanded ? 'lg:ml-64' : 'lg:ml-20'
       }`}>
         {/* Page Header - Desktop */}
-        <div className="hidden lg:block sticky top-0 z-30 bg-white dark:bg-dark-main border-b border-gray-200 dark:border-dark-border-subtle backdrop-blur-sm bg-white/80 dark:bg-dark-main/80">
+        {/* Opaque, not frosted: a backdrop-blur here re-painted the whole page
+            behind the header on every scroll frame (the main cause of the ~30fps
+            feel). A solid background looks all but identical and scrolls smooth. */}
+        <div className="hidden lg:block sticky top-0 z-30 bg-white dark:bg-dark-main border-b border-gray-200 dark:border-dark-border-subtle">
           <div className="flex items-center justify-between px-8 py-3">
             {/* Pages carry their own title, so the bar only says whose view this is */}
             <p className="text-sm font-medium text-gray-500 dark:text-dark-text-muted">

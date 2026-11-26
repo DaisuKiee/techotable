@@ -25,6 +25,38 @@ const STAFF_ROLES = ['admin', 'scheduling_officer', 'program_manager'];
 const isStaff = (user) => STAFF_ROLES.includes(user?.role);
 
 /**
+ * Short-lived cache for the retrieved RAG context.
+ *
+ * loadRAGContext() runs nine collection scans plus room-label and faculty-load
+ * enrichment. Doing all of that again on every turn - including every turn of
+ * the same conversation - is the biggest avoidable cost in the assistant, and
+ * the underlying data changes far less often than staff ask follow-ups. A short
+ * time-to-live cache, keyed by program scope, removes the repeat work while
+ * keeping any staleness to a few seconds. invalidateRAGContextCache() is
+ * exported so a write path can clear it immediately when that matters.
+ */
+const RAG_CACHE_TTL_MS = Number(process.env.RAG_CACHE_TTL_MS) || 30 * 1000;
+const ragContextCache = new Map(); // cacheKey -> { context, expires }
+const cacheKeyFor = (program) => program || '__all__';
+
+const getRAGContext = async (program = null) => {
+  const key = cacheKeyFor(program);
+  const hit = ragContextCache.get(key);
+  if (hit && hit.expires > Date.now()) return hit.context;
+
+  const context = await loadRAGContext(program);
+  ragContextCache.set(key, { context, expires: Date.now() + RAG_CACHE_TTL_MS });
+  return context;
+};
+
+// Clear one program's cached context, or all of it when called with no scope.
+const invalidateRAGContextCache = (program) => {
+  if (program === undefined) ragContextCache.clear();
+  else ragContextCache.delete(cacheKeyFor(program));
+};
+exports.invalidateRAGContextCache = invalidateRAGContextCache;
+
+/**
  * Work out how to answer a non-staff message.
  * Returns { reply } for a fixed answer (limit hit or data request), or
  * { options, history } to ask the AI in help mode.
@@ -463,7 +495,7 @@ exports.sendChatMessageStream = async (req, res) => {
     } else if (includeContext) {
       // Build comprehensive context from database with RAG
       try {
-        context = await loadRAGContext(req.user.role === 'program_manager' ? req.user.program || '__none__' : null);
+        context = await getRAGContext(req.user.role === 'program_manager' ? req.user.program || '__none__' : null);
       } catch (contextError) {
         console.error('Error loading RAG context:', contextError);
       }
@@ -535,7 +567,7 @@ exports.sendChatMessage = async (req, res) => {
     } else if (includeContext) {
       // Build comprehensive context from database with RAG
       try {
-        context = await loadRAGContext(req.user.role === 'program_manager' ? req.user.program || '__none__' : null);
+        context = await getRAGContext(req.user.role === 'program_manager' ? req.user.program || '__none__' : null);
       } catch (contextError) {
         console.error('Error loading RAG context:', contextError);
       }

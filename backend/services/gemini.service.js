@@ -86,7 +86,127 @@ const markKeyAsFailed = (keyIndex) => {
  */
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.6-flash';
 
-const getSystemPrompt = (context = {}) => {
+// Hard ceiling on how many class rows are printed into the prompt. The class
+// schedule was unbounded, so a full term could overflow the model's context
+// window and the token bill. Focused questions are narrowed first (see
+// selectRelevantContext); this cap only bites on broad questions, which are
+// answered from the statistics block anyway.
+const MAX_SCHEDULE_LINES = 80;
+
+// Questions that need the whole picture (counts, lists, summaries). For these
+// we deliberately DON'T narrow the context, so totals stay correct.
+const BROAD_QUERY = /\b(all|every|each|list|how many|count|total|number of|overview|summary|statistics|stats|distribution|everyone|entire|whole|per program|by program|by year)\b/i;
+
+// Normalise a code for loose matching: "CC 4112" and "BSIT-4B-N" both lose
+// their spaces/hyphens so they can be found inside a free-text question.
+const normCode = (s) => String(s || '').toLowerCase().replace(/[\s\-_]+/g, '');
+
+/**
+ * Pick the slice of the retrieved context a question is actually about.
+ *
+ * The retriever loads the entire term; sending all of it on every message is
+ * slow, costly and eventually overflows the context window. This reads the
+ * entities named in the question - a section code, subject code, faculty name,
+ * program or combination - and keeps only the matching schedules, faculty,
+ * subjects and sections. The `stats` block is left untouched, so "how many"
+ * answers stay correct even while the printed detail shrinks.
+ *
+ * Conservative on purpose: a broad question, or one that names nothing we
+ * recognise, returns the full context unchanged; and a filter that would empty
+ * a list falls back to that list rather than hand the model nothing.
+ */
+const selectRelevantContext = (context = {}, message = '') => {
+  const msg = String(message || '');
+  const nmsg = normCode(msg);
+  const tokens = new Set((msg.toLowerCase().match(/[a-z0-9]+/g) || []));
+
+  const schedules = Array.isArray(context.schedules) ? context.schedules : [];
+  const faculty = Array.isArray(context.faculty) ? context.faculty : [];
+  const subjects = Array.isArray(context.subjects) ? context.subjects : [];
+  const sections = Array.isArray(context.sections) ? context.sections : [];
+  const programs = Array.isArray(context.programs) ? context.programs : [];
+
+  // Sets of the concrete things the question refers to.
+  const wantSections = new Set();
+  [...sections, ...schedules].forEach((row) => {
+    const c = row.sectionCode;
+    if (c && nmsg.includes(normCode(c))) wantSections.add(normCode(c));
+  });
+
+  const wantSubjects = new Set();
+  subjects.forEach((s) => {
+    if (s.subjectCode && nmsg.includes(normCode(s.subjectCode))) wantSubjects.add(normCode(s.subjectCode));
+  });
+
+  // Match program codes against the message with the matched section codes
+  // removed first - otherwise "BSIT-4B-N" would also match program "BSIT" and
+  // pull the whole program when the user only asked about one section.
+  let residual = nmsg;
+  wantSections.forEach((sc) => { residual = residual.split(sc).join(' '); });
+  const progCodes = programs.length ? programs.map((p) => p.code) : [...new Set(subjects.map((s) => s.program))];
+  const wantPrograms = new Set();
+  progCodes.filter(Boolean).forEach((code) => {
+    if (residual.includes(normCode(code))) wantPrograms.add(String(code));
+  });
+
+  const wantFaculty = new Set(); // by fullName
+  faculty.forEach((f) => {
+    const name = String(f.fullName || '').toLowerCase().trim();
+    if (!name) return;
+    // Match on a distinctive (>= 3 letters) name part appearing as a word.
+    const parts = name.split(/\s+/).filter((p) => p.length >= 3);
+    if (parts.some((p) => tokens.has(p))) wantFaculty.add(f.fullName);
+  });
+
+  const hasFocus = wantSections.size || wantSubjects.size || wantPrograms.size || wantFaculty.size;
+  if (!hasFocus || BROAD_QUERY.test(msg)) {
+    return { context, focusNote: '' };
+  }
+
+  const nameOfSchedule = (s) => (s.faculty?.user
+    ? `${s.faculty.user.firstName || ''} ${s.faculty.user.lastName || ''}`.trim()
+    : '');
+
+  const keepSchedule = (s) =>
+    wantSections.has(normCode(s.sectionCode)) ||
+    (s.subject?.subjectCode && wantSubjects.has(normCode(s.subject.subjectCode))) ||
+    wantPrograms.has(String(s.program)) ||
+    (nameOfSchedule(s) && wantFaculty.has(nameOfSchedule(s)));
+
+  const keepFaculty = (f) =>
+    wantFaculty.has(f.fullName) ||
+    (wantPrograms.size && (f.programs || []).some((p) => wantPrograms.has(String(p)))) ||
+    (wantSubjects.size && Object.keys(f.subjectExperience || {}).some((k) => wantSubjects.has(normCode(k))));
+
+  const keepSubject = (s) =>
+    wantSubjects.has(normCode(s.subjectCode)) || wantPrograms.has(String(s.program));
+
+  const keepSection = (s) =>
+    wantSections.has(normCode(s.sectionCode)) || wantPrograms.has(String(s.program));
+
+  const pick = (list, keep) => {
+    const out = list.filter(keep);
+    return out.length ? out : list; // never return an empty slice
+  };
+
+  const narrowed = {
+    ...context,
+    schedules: pick(schedules, keepSchedule),
+    faculty: pick(faculty, keepFaculty),
+    subjects: pick(subjects, keepSubject),
+    sections: pick(sections, keepSection),
+  };
+
+  const bits = [];
+  if (wantFaculty.size) bits.push([...wantFaculty].join(', '));
+  if (wantSections.size) bits.push(`section(s) ${[...wantSections].join(', ').toUpperCase()}`);
+  if (wantSubjects.size) bits.push(`subject(s) ${[...wantSubjects].join(', ').toUpperCase()}`);
+  if (wantPrograms.size) bits.push([...wantPrograms].join(', '));
+
+  return { context: narrowed, focusNote: bits.join('; ') };
+};
+
+const getSystemPrompt = (context = {}, focusNote = '') => {
   const { schedules = [], subjects = [], faculty = [], rooms = [], sections = [], programs = [], stats = {} } = context;
 
   // Program codes come from the `programs` collection via loadRAGContext().
@@ -264,8 +384,13 @@ const getSystemPrompt = (context = {}) => {
       const state = s.status === 'published' ? 'published' : (s.status || 'draft');
       return `• ${subject}${name} — ${s.sectionCode || 'no section'} — ${who} — ${where} — ${when} [${state}]`;
     };
+    const shown = scheduleRows.slice(0, MAX_SCHEDULE_LINES);
+    const overflow = scheduleRows.length - shown.length;
     classSchedule = `\n\n**📅 CLASS SCHEDULE (${scheduleRows.length} classes this term):**\n`
-      + scheduleRows.map(line).join('\n');
+      + shown.map(line).join('\n')
+      + (overflow > 0
+        ? `\n... and ${overflow} more not listed here. Ask about a specific section, subject or teacher to see those classes.`
+        : '');
   }
 
   // Build section overview
@@ -353,6 +478,7 @@ You have COMPLETE ACCESS to the system's live database. Use ONLY REAL DATA from 
 3. If data is not available, clearly state: "I don't have that information in the current database"
 4. For off-topic questions, redirect: "I'm specialized in the CTU Daanbantayan timetabling system. I can help with schedules, faculty, rooms, and system features."
 
+${focusNote ? `**🔎 FOCUS OF THIS QUESTION:** ${focusNote}. The detailed records below have been narrowed to this. The counts in SYSTEM STATISTICS are still for the whole term; if the user wants full lists or other sections, tell them to ask more broadly.\n` : ''}
 **🎓 SYSTEM PROGRAMS:**
 The system supports **${SYSTEM_PROGRAMS.length} programs**: ${SYSTEM_PROGRAMS.join(', ')}
 
@@ -512,13 +638,25 @@ const generateChatResponseStream = async (userMessage, context = {}, conversatio
       console.log(`Streaming with API key ${index + 1}/${API_KEYS.length}`);
 
       const genAI = new GoogleGenerativeAI(key);
-      const systemContext = options.systemPrompt || getSystemPrompt(context);
+      // Help-desk mode brings its own prompt and no records. For staff, narrow
+      // the retrieved context to what this question is about before building
+      // the prompt - cheaper, faster, and it keeps the schedule list bounded.
+      let systemContext;
+      if (options.systemPrompt) {
+        systemContext = options.systemPrompt;
+      } else {
+        const focused = selectRelevantContext(context, userMessage);
+        systemContext = getSystemPrompt(focused.context, focused.focusNote);
+      }
 
-      const model = genAI.getGenerativeModel({ 
+      const model = genAI.getGenerativeModel({
         model: GEMINI_MODEL,
         systemInstruction: systemContext,
         generationConfig: {
-          temperature: options.temperature ?? 0.7,
+          // Low by default: this assistant must report real data, not improvise.
+          // Help-desk mode passes its own temperature, so this only sets the
+          // data-driven staff path. Callers can still override.
+          temperature: options.temperature ?? 0.3,
           topK: 40,
           topP: 0.95,
           maxOutputTokens: options.maxOutputTokens ?? 2048,
@@ -629,14 +767,22 @@ const generateChatResponse = async (userMessage, context = {}, conversationHisto
       console.log(`Attempting with API key ${index + 1}/${API_KEYS.length}`);
 
       const genAI = new GoogleGenerativeAI(key);
-      const systemContext = options.systemPrompt || getSystemPrompt(context);
+      // See generateChatResponseStream: narrow staff context to the question.
+      let systemContext;
+      if (options.systemPrompt) {
+        systemContext = options.systemPrompt;
+      } else {
+        const focused = selectRelevantContext(context, userMessage);
+        systemContext = getSystemPrompt(focused.context, focused.focusNote);
+      }
 
       // Model name comes from GEMINI_MODEL (see the constant above).
-      const model = genAI.getGenerativeModel({ 
+      const model = genAI.getGenerativeModel({
         model: GEMINI_MODEL,
         systemInstruction: systemContext,
         generationConfig: {
-          temperature: options.temperature ?? 0.7,
+          // See the streaming path: low temperature keeps answers grounded.
+          temperature: options.temperature ?? 0.3,
           topK: 40,
           topP: 0.95,
           maxOutputTokens: options.maxOutputTokens ?? 1024,
@@ -1148,6 +1294,6 @@ module.exports = {
   generateFacultyBackgroundSummary,
   // Exposed for Appendix G D-12: the staff system prompt is exactly what is
   // sent to the external model, so a privacy test has to be able to read it.
-  __test__: { getSystemPrompt }
+  __test__: { getSystemPrompt, selectRelevantContext }
 };
 

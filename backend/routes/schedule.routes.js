@@ -51,6 +51,20 @@ router.use(protect);
 // Apply program access control for program managers
 router.use(checkProgramAccess('Schedule'));
 
+// Any successful write to a schedule can change what the AI assistant should
+// answer, so drop its cached RAG context when one happens. Reads are left
+// alone. Keyed by nothing in particular - the cache is tiny, so clearing all
+// scopes is simpler and safe.
+const { invalidateRAGContextCache } = require('../controllers/aiChat.controller');
+router.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.on('finish', () => {
+      if (res.statusCode < 400) invalidateRAGContextCache();
+    });
+  }
+  next();
+});
+
 // Public schedule routes
 router.get('/', getAllSchedules);
 router.get('/ortools-status', checkORToolsStatus);

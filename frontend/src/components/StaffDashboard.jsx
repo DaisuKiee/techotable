@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Calendar, BookOpen, Users, GraduationCap, Layers, DoorOpen, AlertTriangle, CheckCircle2,
-  RefreshCw, ArrowRight, UserPlus, Wand2, ShieldAlert, ClipboardCheck, BarChart3, Clock, Coffee,
+  RefreshCw, ArrowRight, ShieldAlert, ClipboardCheck, Clock, Coffee,
   FileEdit, User,
 } from 'lucide-react';
 import { dashboardAPI, scheduleAPI, getErrorMessage } from '../services/api';
@@ -53,6 +53,7 @@ const Panel = ({ icon: Icon, title, subtitle, action, children, className = '' }
 );
 
 const StaffDashboard = ({ user }) => {
+  const navigate = useNavigate();
   const isManager = user?.role === 'program_manager';
   const canSeeConflicts = user?.role === 'admin' || user?.role === 'scheduling_officer';
   const [stats, setStats] = useState(null);
@@ -104,6 +105,8 @@ const StaffDashboard = ({ user }) => {
     .sort((a, b) => a.start - b.start), [schedules, todayName]);
   const runningNow = today.filter((m) => nowMins >= m.start && nowMins < m.end);
   const upcoming = today.filter((m) => m.start > nowMins);
+  const finishedCount = today.length - runningNow.length - upcoming.length;
+  const minsToNext = upcoming.length ? upcoming[0].start - nowMins : null;
   const roomsInUse = new Set(runningNow.map((m) => m.s.roomLabel || m.s.room).filter(Boolean)).size;
 
   const conflictCount = conflicts?.totalConflicts || 0;
@@ -143,31 +146,9 @@ const StaffDashboard = ({ user }) => {
     blue: 'bg-blue-50 text-blue-600 dark:bg-blue-900/40 dark:text-blue-300',
   };
 
-  const actions = [
-    { icon: Wand2, label: 'Generate schedule', to: '/schedules' },
-    { icon: GraduationCap, label: 'Students', to: '/students' },
-    { icon: UserPlus, label: 'Faculty & invites', to: '/faculty' },
-    { icon: Layers, label: 'Sections', to: '/sections' },
-    { icon: BookOpen, label: 'Courses', to: '/subjects' },
-    { icon: BarChart3, label: 'Faculty analytics', to: '/faculty-analytics' },
-  ];
-
-  const quickActions = (
-    <Panel icon={Wand2} title="Quick actions">
-      <div className="grid grid-cols-2 gap-2">
-        {actions.map((a) => (
-          <Link key={a.label} to={a.to} className="flex items-center gap-2 rounded-lg border border-gray-200 px-3 py-2.5 text-sm font-medium text-gray-700 transition-colors hover:border-blue-300 hover:bg-blue-50/50 dark:border-gray-700 dark:text-gray-200 dark:hover:border-blue-700 dark:hover:bg-blue-900/10">
-            <a.icon className="h-4 w-4 flex-shrink-0 text-blue-600 dark:text-blue-400" />
-            <span className="truncate">{a.label}</span>
-          </Link>
-        ))}
-      </div>
-    </Panel>
-  );
-
   const header = (
     <div
-      className="relative overflow-hidden rounded-2xl border border-white/10 bg-cover bg-center px-5 py-6 text-white shadow-lg sm:px-8 sm:py-7"
+      className="relative overflow-hidden rounded-2xl border border-white/10 bg-cover bg-center px-5 py-4 text-white shadow-lg sm:px-8 sm:py-5"
       style={{ backgroundImage: `linear-gradient(100deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.7) 45%, rgba(0,0,0,0.45) 100%), url(${dashboardBg})` }}
     >
       <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
@@ -175,19 +156,16 @@ const StaffDashboard = ({ user }) => {
           <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-yellow-300 ring-1 ring-white/20">
             <GraduationCap className="h-3.5 w-3.5" /> CTU Daanbantayan Campus
           </span>
-          <h1 className="mt-3 text-2xl font-bold text-white sm:text-3xl">{greetingFor(now)}, {user?.firstName || 'there'}</h1>
+          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">{greetingFor(now)}, {user?.firstName || 'there'}</h1>
           <p className="mt-1 text-sm font-medium text-white/85">
             {loading ? 'Loading today’s overview…'
               : runningNow.length ? `${runningNow.length} class${runningNow.length === 1 ? ' is' : 'es are'} running now${isManager ? ` in ${user.program}` : ''}.`
-              : upcoming.length ? `${upcoming.length} more class${upcoming.length === 1 ? '' : 'es'} today; the next starts at ${fmtTime(upcoming[0].startTime)}.`
+              : upcoming.length ? `${upcoming.length} more class${upcoming.length === 1 ? '' : 'es'} today; next at ${fmtTime(upcoming[0].startTime)}${minsToNext != null && minsToNext <= 180 ? ` (in ${minsToNext} min)` : ''}.`
               : today.length ? 'All of today’s classes are done.'
               : 'No classes scheduled today.'}
           </p>
-          <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-medium">
-            {[ROLE_LABEL[user?.role], isManager && user?.program ? `${user.program} program` : 'All programs']
-              .filter(Boolean)
-              .map((chip) => <span key={chip} className="rounded-full bg-white/15 px-2.5 py-1 text-white ring-1 ring-white/25">{chip}</span>)}
-          </div>
+          {/* Role / program chips dropped here: they already show in the top bar
+              and sidebar footer, and removing them shortens the hero. */}
         </div>
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-3 rounded-xl bg-white/10 px-4 py-3 ring-1 ring-white/20 backdrop-blur-sm">
@@ -257,7 +235,6 @@ const StaffDashboard = ({ user }) => {
                   ))}
                 </ul>
               </Panel>
-              {quickActions}
             </div>
           </div>
         </SkeletonRegion>
@@ -280,8 +257,9 @@ const StaffDashboard = ({ user }) => {
     );
   }
 
+  // pb-24 keeps the last card (Quick actions) clear of the floating chat button
   return (
-    <div className={`space-y-5 transition-opacity ${refreshing ? 'opacity-80' : ''}`}>
+    <div className={`space-y-5 pb-24 transition-opacity ${refreshing ? 'opacity-80' : ''}`}>
       {header}
 
       {/* Conflicts: calm, but impossible to miss when there are any */}
@@ -319,14 +297,14 @@ const StaffDashboard = ({ user }) => {
         {/* Colour = state: amber when it's listed under "Needs attention",
             emerald when that part is finished, blue for plain counts. */}
         <StatCard icon={Calendar} label="Schedules" value={stats.totalSchedules} hint={`${stats.publishedSchedules} published · ${stats.draftSchedules} draft`}
-          tone={!stats.totalSchedules ? 'gray' : stats.draftSchedules ? 'amber' : 'emerald'} />
-        <StatCard icon={BookOpen} label="Courses" value={`${pct(stats.scheduledSubjects, stats.totalSubjects)}%`} hint={`${stats.scheduledSubjects} of ${stats.totalSubjects} scheduled${stats.term ? ` · sem ${stats.term.semester}` : ''}`}
-          tone={!stats.totalSubjects ? 'gray' : stats.scheduledSubjects >= stats.totalSubjects ? 'emerald' : 'amber'} />
-        <StatCard icon={Users} label="Faculty" value={stats.activeFaculty} hint={`${stats.teachingFaculty} teaching`} tone="blue" />
+          tone={!stats.totalSchedules ? 'gray' : stats.draftSchedules ? 'amber' : 'emerald'} onClick={() => navigate('/schedules')} title="Open Schedules" />
+        <StatCard icon={BookOpen} label="Courses" value={`${stats.scheduledSubjects}/${stats.totalSubjects}`} hint={`${pct(stats.scheduledSubjects, stats.totalSubjects)}% scheduled${stats.term ? ` · sem ${stats.term.semester}` : ''}`}
+          tone={!stats.totalSubjects ? 'gray' : stats.scheduledSubjects >= stats.totalSubjects ? 'emerald' : 'amber'} onClick={() => navigate('/subjects')} title="Open Courses" />
+        <StatCard icon={Users} label="Faculty" value={stats.activeFaculty} hint={`${stats.teachingFaculty} teaching`} tone="blue" onClick={() => navigate('/faculty')} title="Open Faculty" />
         <StatCard icon={GraduationCap} label="Students" value={stats.totalStudents} hint={stats.unassignedStudents ? `${stats.unassignedStudents} need a section` : 'all placed'}
-          tone={!stats.totalStudents ? 'gray' : stats.unassignedStudents ? 'amber' : 'emerald'} />
-        <StatCard icon={Layers} label="Sections" value={stats.totalSections} hint={`${stats.totalClasses} class spaces`} tone="blue" />
-        <StatCard icon={DoorOpen} label="Rooms" value={stats.totalRooms} hint={today.length ? `${roomsInUse} in use right now` : 'none in use today'} tone="blue" />
+          tone={!stats.totalStudents ? 'gray' : stats.unassignedStudents ? 'amber' : 'emerald'} onClick={() => navigate('/students')} title="Open Students" />
+        <StatCard icon={Layers} label="Sections" value={stats.totalSections} hint={`${stats.totalClasses} class spaces`} tone="blue" onClick={() => navigate('/sections')} title="Open Sections" />
+        <StatCard icon={DoorOpen} label="Rooms" value={stats.totalRooms} hint={today.length ? `${roomsInUse} of ${stats.totalRooms} in use now` : 'none in use today'} tone="blue" onClick={() => navigate('/rooms')} title="Open Rooms" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3 sk-enter">
@@ -335,7 +313,9 @@ const StaffDashboard = ({ user }) => {
           className="lg:col-span-2"
           icon={Clock}
           title={isManager ? `Today in ${user.program}` : 'Today on campus'}
-          subtitle={`${today.length} class meeting${today.length === 1 ? '' : 's'} · ${runningNow.length} running now`}
+          subtitle={today.length
+            ? `${runningNow.length} running · ${upcoming.length} upcoming · ${finishedCount} finished`
+            : 'No classes today'}
           action={(
             <Link to="/schedules" className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
               Schedules <ArrowRight className="h-4 w-4" />
@@ -352,21 +332,27 @@ const StaffDashboard = ({ user }) => {
               {[...runningNow, ...upcoming].slice(0, 8).map((m) => {
                 const live = nowMins >= m.start;
                 return (
-                  <li key={`${m.s._id}-${m.start}`} className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${live ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-900/20' : 'border-gray-200 dark:border-gray-700'}`}>
-                    <div className="w-[4.5rem] flex-shrink-0 text-right">
-                      <p className="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{fmtTime(m.startTime)}</p>
-                      <p className="text-[11px] tabular-nums text-gray-500 dark:text-gray-400">{fmtTime(m.endTime)}</p>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
-                        {m.s.subject?.subjectCode} <span className="text-gray-500 dark:text-gray-400">· {m.s.sectionCode}</span>
-                      </p>
-                      <p className="flex flex-wrap gap-x-3 text-xs text-gray-500 dark:text-gray-400">
-                        <span className="flex items-center gap-1"><DoorOpen className="h-3 w-3" />{m.s.roomLabel || 'Room TBA'}</span>
-                        <span className="flex items-center gap-1"><User className="h-3 w-3" />{teacherOf(m.s)}</span>
-                      </p>
-                    </div>
-                    {live && <span className="flex-shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">Now</span>}
+                  <li key={`${m.s._id}-${m.start}`}>
+                    <Link
+                      to="/schedules"
+                      title="View in Schedules"
+                      className={`flex items-center gap-3 rounded-lg border px-3 py-2 transition-colors hover:border-blue-300 dark:hover:border-blue-700 ${live ? 'border-emerald-300 bg-emerald-50/60 dark:border-emerald-700 dark:bg-emerald-900/20' : 'border-gray-200 dark:border-gray-700'}`}
+                    >
+                      <div className="w-[4.5rem] flex-shrink-0 text-right">
+                        <p className="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{fmtTime(m.startTime)}</p>
+                        <p className="text-[11px] tabular-nums text-gray-500 dark:text-gray-300">{fmtTime(m.endTime)}</p>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-gray-900 dark:text-white">
+                          {m.s.subject?.subjectCode} <span className="text-gray-500 dark:text-gray-300">· {m.s.sectionCode}</span>
+                        </p>
+                        <p className="flex flex-wrap gap-x-3 text-xs text-gray-500 dark:text-gray-300">
+                          <span className="flex items-center gap-1"><DoorOpen className="h-3 w-3" />{m.s.roomLabel || 'Room TBA'}</span>
+                          <span className="flex items-center gap-1"><User className="h-3 w-3" />{teacherOf(m.s)}</span>
+                        </p>
+                      </div>
+                      {live && <span className="flex-shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300">Now</span>}
+                    </Link>
                   </li>
                 );
               })}
@@ -401,8 +387,6 @@ const StaffDashboard = ({ user }) => {
               </ul>
             )}
           </Panel>
-
-          {quickActions}
         </div>
       </div>
     </div>

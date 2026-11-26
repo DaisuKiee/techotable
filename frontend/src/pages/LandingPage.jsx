@@ -28,10 +28,10 @@ import teamVincent from '../assets/images/team/web/Vincent-Bernabe-Romeo.jpg';
  */
 
 const STEPS = [
-  { title: 'Set up the term', text: 'Subjects, sections, rooms and faculty — typed in or imported from Excel templates.' },
+  { title: 'Set up the term', text: 'Courses, sections, rooms and faculty — typed in or imported from Excel templates.' },
   { title: 'Generate', text: 'The constraint solver places every class for a section in one pass, ranked by teaching experience.' },
   { title: 'Review & adjust', text: 'See the week as a timetable, then drag classes around. Clashes are flagged before you drop.' },
-  { title: 'Publish', text: 'Publishing opens a class space per subject, where students see their schedule and posts.' },
+  { title: 'Publish', text: 'Publishing opens a class space per course, where students see their schedule and posts.' },
 ];
 
 const RULES = [
@@ -39,7 +39,7 @@ const RULES = [
   'A section is never in two classes at the same time',
   'Teaching load stays within each faculty member’s cap',
   'Declared unavailable hours and existing classes are worked around',
-  'Lab subjects go in lab rooms; first-year NSTP prefers Saturday morning',
+  'Lab courses go in lab rooms; first-year NSTP prefers Saturday morning',
 ];
 
 const PRIORITIES = ['Balanced', 'Teaching experience', 'Even workload', 'Compact days'];
@@ -47,10 +47,10 @@ const PRIORITIES = ['Balanced', 'Teaching experience', 'Even workload', 'Compact
 const FEATURES = [
   { icon: Wand2, title: 'Constraint-solver generation', text: 'OR-Tools CP-SAT finds a valid timetable for a whole section, then optimises for the priority you pick.' },
   { icon: Move, title: 'Drag-and-drop builder', text: 'Place or move classes on a weekly grid. Each slot shows green, red, or “instructor busy” before you let go.' },
-  { icon: UserCheck, title: 'Experience-ranked faculty', text: 'Instructors are ranked by how recently and how often they have taught the subject, with a match score.' },
+  { icon: UserCheck, title: 'Experience-ranked faculty', text: 'Instructors are ranked by how recently and how often they have taught the course, with a match score.' },
   { icon: ShieldCheck, title: 'Conflict checks everywhere', text: 'Faculty, room and section clashes are rejected on save — whether the class came from the solver or by hand.' },
   { icon: BookOpen, title: 'Class spaces', text: 'Every published class gets a space for announcements and course materials, filed by section.' },
-  { icon: FileSpreadsheet, title: 'Excel import', text: 'Bring in students, faculty and subjects in bulk from ready-made templates.' },
+  { icon: FileSpreadsheet, title: 'Excel import', text: 'Bring in students, faculty and courses in bulk from ready-made templates.' },
   { icon: Download, title: 'Export & print', text: 'Official schedule PDF, CSV, and a printable weekly timetable for any view.' },
   { icon: Bell, title: 'Notifications', text: 'Schedule changes and class posts reach the people they affect.' },
   { icon: Languages, title: 'English, Filipino & Cebuano', text: 'The interface follows the language each user prefers, with light and dark themes.' },

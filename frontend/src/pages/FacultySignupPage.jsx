@@ -208,7 +208,7 @@ const FacultySignupPage = () => {
         >
           <p>Your faculty account has been created and is waiting for {invitedTo ? `the ${invitedTo.code} program manager` : 'the scheduling office'} to approve it.</p>
           <p className="text-xs text-gray-500 dark:text-dark-text-muted">
-            After you’re approved and sign in, complete your profile (degrees, subjects you teach, times you can’t teach) so your schedule fits you.
+            After you’re approved and sign in, complete your profile (degrees, courses you teach, times you can’t teach) so your schedule fits you.
           </p>
           <p className="text-xs text-gray-500 dark:text-dark-text-muted">
             You'll be able to log in with {formData.email.trim().toLowerCase()} once it's approved.
@@ -255,7 +255,7 @@ const FacultySignupPage = () => {
             label="Specialization (optional)"
             icon={BookOpen}
             placeholder="Networking, Programming"
-            hint="Helps match you to the subjects you teach best"
+            hint="Helps match you to the courses you teach best"
             {...field('specialization')}
           />
         </div>

@@ -88,7 +88,7 @@ const ScheduleBuilderPage = () => {
     let cancelled = false;
     subjectAPI.getAll({ isActive: true, program: filters.program, yearLevel: filters.yearLevel, semester: filters.semester })
       .then((res) => { if (!cancelled) setSubjects(res.data.data || []); })
-      .catch((err) => toast.error(getErrorMessage(err, 'Could not load subjects')));
+      .catch((err) => toast.error(getErrorMessage(err, 'Could not load courses')));
     return () => { cancelled = true; };
   }, [filters]);
 
@@ -189,7 +189,7 @@ const ScheduleBuilderPage = () => {
                 {sectionId && !loading
                   ? 'That section wasn’t found for this account. Pick one from the list.'
                   : sectionOptions.length || loading
-                    ? 'The section sets the program, year level, semester and shift. Then drag subjects onto the week.'
+                    ? 'The section sets the program, year level, semester and shift. Then drag courses onto the week.'
                     : `No sections exist for ${academicYear}. Create one on the Sections page first.`}
               </p>
               {!loading && sectionOptions.length > 0 && (

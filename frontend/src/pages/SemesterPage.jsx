@@ -355,7 +355,7 @@ const ArchiveTab = ({ program }) => {
                           <table className="w-full text-sm">
                             <thead>
                               <tr className="border-b border-gray-200 text-left text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                                <th className="py-1.5 pr-3 font-medium">Subject</th>
+                                <th className="py-1.5 pr-3 font-medium">Course</th>
                                 <th className="py-1.5 pr-3 font-medium">Instructor</th>
                                 <th className="py-1.5 pr-3 font-medium">Room</th>
                                 <th className="py-1.5 font-medium">Meetings</th>

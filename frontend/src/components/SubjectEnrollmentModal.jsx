@@ -30,7 +30,7 @@ const SubjectEnrollmentModal = ({ subject, onClose }) => {
         schedule => (schedule.subject?._id === subject._id || schedule.subject === subject._id)
       );
       
-      console.log('Subject schedules found:', subjectSchedules.length);
+      console.log('Course schedules found:', subjectSchedules.length);
       
       if (subjectSchedules.length === 0) {
         setSchedules([]);
@@ -245,7 +245,7 @@ const SubjectEnrollmentModal = ({ subject, onClose }) => {
               No Sections Available
             </h3>
             <p className="text-gray-600 dark:text-gray-400">
-              This subject hasn't been scheduled in any sections yet.
+              This course hasn't been scheduled in any sections yet.
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-500 mt-2">
               Create schedules on the Schedule page to make subject codes available.

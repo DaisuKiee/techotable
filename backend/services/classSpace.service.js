@@ -1,5 +1,7 @@
 const ClassSpace = require('../models/ClassSpace.model');
 const Student = require('../models/Student.model');
+const Schedule = require('../models/Schedule.model');
+const fileStorage = require('./fileStorage.service');
 
 /** Teachers and students see a class once it's published (or archived, i.e. a past term). */
 const isOfficial = (schedule) => !!schedule && schedule.status !== 'draft' && !!schedule.status;
@@ -136,6 +138,53 @@ const deactivateClassSpaceForSchedule = async (schedule) => {
 };
 
 /**
+ * Permanently delete every class space matching `filter`, cleaning up
+ * everything that points at it so nothing is left dangling:
+ *   - uploaded material files are removed from storage (best-effort),
+ *   - each enrolled student's `enrolledClasses` link is pulled,
+ *   - the owning Schedule's `classSpace` back-reference is unset.
+ *
+ * Used by the hard-delete paths (schedule, subject, faculty, class space).
+ *
+ * @param {object} filter a Mongo filter over ClassSpace
+ * @returns {Promise<{spaces: number, files: number}>}
+ */
+const hardDeleteClassSpaces = async (filter) => {
+  const spaces = await ClassSpace.find(filter);
+  let files = 0;
+
+  for (const space of spaces) {
+    // Remove the actual uploaded files (R2 or local). Best-effort: a missing
+    // file must not stop the record from being deleted.
+    for (const material of space.materials || []) {
+      try {
+        await fileStorage.remove(material.fileUrl);
+        files += 1;
+      } catch (err) {
+        console.error(`Could not remove material file ${material.fileUrl}:`, err.message);
+      }
+    }
+
+    // Students keep a link to the space; drop it.
+    await Student.updateMany(
+      { enrolledClasses: space._id },
+      { $pull: { enrolledClasses: space._id } }
+    );
+
+    // The schedule points back at the space; clear it so it isn't dangling.
+    await Schedule.updateMany({ classSpace: space._id }, { $unset: { classSpace: '' } });
+
+    await ClassSpace.deleteOne({ _id: space._id });
+  }
+
+  return { spaces: spaces.length, files };
+};
+
+/** Permanently delete the class space(s) belonging to one schedule. */
+const hardDeleteClassSpaceForSchedule = (schedule) =>
+  schedule?._id ? hardDeleteClassSpaces({ schedule: schedule._id }) : Promise.resolve({ spaces: 0, files: 0 });
+
+/**
  * Create class spaces for many schedules, never letting one failure abort the
  * batch. Used by the bulk/AI save paths where a partial result is better than
  * rejecting the whole schedule set.
@@ -240,6 +289,8 @@ module.exports = {
   ensureClassSpacesForSchedules,
   syncClassSpaceForSchedule,
   deactivateClassSpaceForSchedule,
+  hardDeleteClassSpaces,
+  hardDeleteClassSpaceForSchedule,
   addStudentToSpace,
   syncSectionEnrollment,
 };

@@ -47,7 +47,7 @@ const SELF_RATING_LABELS = {
   2: 'Basic: I can teach it with preparation',
   3: 'Competent: comfortable teaching it',
   4: 'Proficient: I teach it well',
-  5: 'Expert: one of my strongest subjects',
+  5: 'Expert: one of my strongest courses',
 };
 
 const blankDegree = { degree: '', major: '', minor: '' };
@@ -493,7 +493,7 @@ const ProfilePage = () => {
     ...(isFaculty ? [
       { id: 'teaching', label: 'Teaching assignment', icon: Briefcase },
       { id: 'education', label: 'Education', icon: GraduationCap },
-      { id: 'expertise', label: 'Subject expertise', icon: BookOpen, count: unrated.length },
+      { id: 'expertise', label: 'Course expertise', icon: BookOpen, count: unrated.length },
       { id: 'availability', label: 'Availability', icon: CalendarClock },
       { id: 'research', label: 'Research & extension', icon: FlaskConical },
     ] : []),
@@ -760,7 +760,7 @@ const ProfilePage = () => {
                 </Section>
 
                 {/* Education */}
-                <Section id="education" icon={GraduationCap} title="Education" description="Your degrees. The scheduling office uses these to check which subjects you’re qualified for.">
+                <Section id="education" icon={GraduationCap} title="Education" description="Your degrees. The scheduling office uses these to check which courses you’re qualified for.">
                   {[
                     ['bachelorsDegree', 'Bachelor’s degree', 'e.g. BSIT'],
                     ['mastersDegree', 'Master’s degree', 'e.g. MSIT'],
@@ -805,8 +805,8 @@ const ProfilePage = () => {
                 <Section
                   id="expertise"
                   icon={BookOpen}
-                  title="Subject expertise"
-                  description="Subjects you’ve taught, and how well you can teach each one. Your self-rating helps the scheduling office give you subjects you’re strong in."
+                  title="Course expertise"
+                  description="Courses you’ve taught, and how well you can teach each one. Your self-rating helps the scheduling office give you courses you’re strong in."
                   badge={expertise.length > 0 && (
                     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${unrated.length ? 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'}`}>
                       {expertise.length - unrated.length} of {expertise.length} rated
@@ -827,7 +827,7 @@ const ProfilePage = () => {
                   </details>
 
                   {facultyFormData.experiencedSubjects.length === 0 && (
-                    <EmptyNote>No subjects yet. Add the subjects you’ve taught before.</EmptyNote>
+                    <EmptyNote>No courses yet. Add the courses you’ve taught before.</EmptyNote>
                   )}
 
                   <datalist id="subject-codes">
@@ -850,7 +850,7 @@ const ProfilePage = () => {
                           <div className="mb-3 flex items-start justify-between gap-3">
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                                {subject.subjectCode || `New subject`}
+                                {subject.subjectCode || `New course`}
                                 {name && <span className="font-normal text-gray-500 dark:text-gray-400"> · {name}</span>}
                               </p>
                               {recorded && (
@@ -869,7 +869,7 @@ const ProfilePage = () => {
                               )}
                             </div>
                             {!recorded && (
-                              <RemoveButton label={`Remove ${subject.subjectCode || `subject ${index + 1}`}`} onClick={() => removeAt('experiencedSubjects', index)} />
+                              <RemoveButton label={`Remove ${subject.subjectCode || `course ${index + 1}`}`} onClick={() => removeAt('experiencedSubjects', index)} />
                             )}
                           </div>
 
@@ -889,7 +889,7 @@ const ProfilePage = () => {
                           <div className="mt-3 border-t border-gray-100 pt-3 dark:border-gray-700/70">
                             <p className="mb-1 text-xs font-medium text-gray-600 dark:text-gray-400">Your self-rating</p>
                             <StarRating
-                              label={`Self-rating for ${subject.subjectCode || 'this subject'}`}
+                              label={`Self-rating for ${subject.subjectCode || 'this course'}`}
                               value={subject.selfRating || 0}
                               onChange={(v) => updateRow('experiencedSubjects', index, 'selfRating', v)}
                             />
@@ -899,7 +899,7 @@ const ProfilePage = () => {
                     })}
                   </div>
                   <button type="button" onClick={() => addRow('experiencedSubjects', blankSubject)} className={ghostButtonClass}>
-                    <Plus className="h-4 w-4" /> Add subject
+                    <Plus className="h-4 w-4" /> Add course
                   </button>
                 </Section>
 

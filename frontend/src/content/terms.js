@@ -58,7 +58,7 @@ export const TERMS = {
           title: 'What we collect',
           list: [
             'Account details: name, email address, password (stored encrypted), role and profile photo.',
-            'Students: student ID, program, year level, section, enrolled subjects, enrollment status, contact number, address, guardian and emergency contact details, and grade information if recorded.',
+            'Students: student ID, program, year level, section, enrolled courses, enrollment status, contact number, address, guardian and emergency contact details, and grade information if recorded.',
             'Faculty: employee ID, position, employment type, department, programs, qualifications, specializations, teaching history and ratings, availability and teaching load.',
             'Class activity: class memberships, announcements, materials, and notifications.',
             'System records: sign-in times and an activity log of changes made in the System.',

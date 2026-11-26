@@ -69,6 +69,7 @@ const {
   ensureClassSpaceForSchedule,
   addStudentToSpace,
   syncSectionEnrollment,
+  hardDeleteClassSpaces,
 } = require('../services/classSpace.service');
 
 /**
@@ -1044,10 +1045,16 @@ exports.deleteClassSpace = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Class space not found' });
     }
 
-    classSpace.isActive = false;
-    await classSpace.save();
+    // Permanently remove the space along with its uploaded material files,
+    // enrollments and the students' links to it. The owning schedule's
+    // back-reference is cleared too.
+    const removed = await hardDeleteClassSpaces({ _id: classSpace._id });
 
-    res.status(200).json({ success: true, message: 'Class space deactivated' });
+    res.status(200).json({
+      success: true,
+      message: 'Class space deleted',
+      data: { filesRemoved: removed.files }
+    });
   } catch (error) {
     sendError(res, error, 'Error deleting class space');
   }

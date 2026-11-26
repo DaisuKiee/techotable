@@ -363,7 +363,7 @@ const AppShell = ({ children }) => {
         {
           label: 'Academics',
           items: [
-            { name: 'Subjects', path: '/subjects', icon: BookOpen },
+            { name: 'Courses', path: '/subjects', icon: BookOpen },
             { name: 'Sections', path: '/sections', icon: Layers },
             { name: 'Rooms', path: '/rooms', icon: DoorOpen },
           ],

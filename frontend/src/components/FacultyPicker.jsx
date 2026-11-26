@@ -87,6 +87,9 @@ const FacultyPicker = ({
   subjectName,
   hint,
   requiredWarning = false,
+  // Hours from UNSAVED builder cards, by faculty id, so the load shown is live
+  // (a draft that isn't saved yet still counts toward a teacher's hours).
+  pendingHoursByFaculty = {},
 }) => {
   const [facultyScores, setFacultyScores] = useState({});
   const [loadingScores, setLoadingScores] = useState(false);
@@ -180,23 +183,30 @@ const FacultyPicker = ({
     || (f.teachingHistory || []).some((h) => h.program === subjectProgram);
   const departmentOf = (f) => otherScores[String(f._id)]?.department || f.department || (f.programs || [])[0] || 'another department';
 
-  // Teaching load, for the capsule and the over-limit confirmation.
+  // Teaching load, for the capsule and the over-limit confirmation. Includes the
+  // hours of unsaved builder cards, so the figure is live: placing a draft that
+  // uses a teacher raises their load here even before it's saved.
   const loadOf = (f) => {
     const max = Number(f.maxTeachingHours) || 36;
-    const cur = Math.max(0, Number(f.currentTeachingHours) || 0);
-    return { cur, max, ratio: max ? cur / max : 0, over: cur >= max };
+    const saved = Math.max(0, Number(f.currentTeachingHours) || 0);
+    const pending = Math.max(0, Number(pendingHoursByFaculty[String(f._id)]) || 0);
+    const cur = saved + pending;
+    return { cur, max, pending, ratio: max ? cur / max : 0, over: cur >= max };
   };
 
   /** A small capsule showing hours assigned vs. the limit. */
   const LoadCapsule = ({ f }) => {
-    const { cur, max, ratio, over } = loadOf(f);
+    const { cur, max, pending, ratio, over } = loadOf(f);
     const tone = over
       ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
       : ratio >= 0.85
         ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
         : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300';
+    const tip = over
+      ? `At the ${max}-hour limit (${cur} assigned${pending ? `, ${pending}h unsaved` : ''})`
+      : `${cur} of ${max} teaching hours assigned${pending ? ` — includes ${pending}h not yet saved` : ''}`;
     return (
-      <Tip text={over ? `At the ${max}-hour limit (${cur} assigned)` : `${cur} of ${max} teaching hours assigned`} className="flex-shrink-0">
+      <Tip text={tip} className="flex-shrink-0">
         <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}>
           {cur}/{max}h{over ? ' · full' : ''}
         </span>
@@ -301,7 +311,7 @@ const FacultyPicker = ({
           </span>
         ) : (
           <Tip
-            text="Ranked by how often they taught this subject, then specialization, workload and qualifications."
+            text="Ranked by how often they taught this course, then specialization, workload and qualifications."
             side="bottom"
             align="end"
           >
@@ -361,12 +371,12 @@ const FacultyPicker = ({
                       {fac.user.firstName} {fac.user.lastName}
                     </span>
                     {topPick && !borrowed && (
-                      <Tip text={`Top ${score.rank} recommendation for this subject`} className="flex-shrink-0">
+                      <Tip text={`Top ${score.rank} recommendation for this course`} className="flex-shrink-0">
                         <Star className="h-3.5 w-3.5 fill-orange-400 text-orange-400" />
                       </Tip>
                     )}
                     {borrowed && (
-                      <Tip text={`From ${departmentOf(fac)}, approved to teach ${subjectCode || 'this subject'} only`} className="flex-shrink-0">
+                      <Tip text={`From ${departmentOf(fac)}, approved to teach ${subjectCode || 'this course'} only`} className="flex-shrink-0">
                         <span className="inline-flex items-center gap-0.5 rounded bg-blue-100 px-1 text-[10px] font-semibold text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
                           <ArrowLeftRight className="h-2.5 w-2.5" /> {departmentOf(fac)}
                         </span>
@@ -378,7 +388,7 @@ const FacultyPicker = ({
                     {fac.employeeId ? `${fac.employeeId} · ` : ''}
                     {taught > 0
                       ? `Taught ${taught}×${score.lastTaught ? `, last ${score.lastTaught}` : ''}${score.isStale ? ' (dated)' : ''}`
-                      : 'No history with this subject'}
+                      : 'No history with this course'}
                   </span>
                 </span>
 
@@ -412,8 +422,8 @@ const FacultyPicker = ({
             )}
           </div>
           <p className="mb-2 text-[11px] text-gray-500 dark:text-gray-400">
-            Every teacher outside {subjectProgram}, ranked by fit for {subjectCode || 'this subject'}. Approve one to let the
-            generator and B-LO use them for {subjectCode || 'this subject'} only; their own department&apos;s load still counts.
+            Every teacher outside {subjectProgram}, ranked by fit for {subjectCode || 'this course'}. Approve one to let the
+            generator and B-LO use them for {subjectCode || 'this course'} only; their own department&apos;s load still counts.
           </p>
 
           {/* Dedicated search for this list, which can run to the whole college */}
@@ -465,7 +475,7 @@ const FacultyPicker = ({
                           <LoadCapsule f={fac} />
                         </span>
                         <span className="block truncate text-[11px] text-gray-500 dark:text-gray-400">
-                          {departmentOf(fac)} · {sc?.timesTaught ? `taught it ${sc.timesTaught}×${sc.lastTaught ? `, last ${sc.lastTaught}` : ''}` : 'no history with this subject'}
+                          {departmentOf(fac)} · {sc?.timesTaught ? `taught it ${sc.timesTaught}×${sc.lastTaught ? `, last ${sc.lastTaught}` : ''}` : 'no history with this course'}
                         </span>
                       </span>
                     </button>
@@ -478,7 +488,7 @@ const FacultyPicker = ({
                       type="button"
                       onClick={() => toggleApproval(fac)}
                       disabled={!subjectId || approving === id}
-                      title={`Allow ${fac.user.firstName} to be scheduled for ${subjectCode || 'this subject'} only`}
+                      title={`Allow ${fac.user.firstName} to be scheduled for ${subjectCode || 'this course'} only`}
                       className="flex-shrink-0 rounded-md border border-blue-300 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-50 dark:border-blue-700 dark:text-blue-300 dark:hover:bg-blue-900/30"
                     >
                       {approving === id ? <Loader className="h-3 w-3 animate-spin" /> : 'Approve'}
@@ -493,7 +503,7 @@ const FacultyPicker = ({
               {pool.filter((f) => approvedIds.has(String(f._id)) && !inDepartment(f) && f.user).map((fac) => (
                 <li key={fac._id} className="flex items-center gap-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11px] text-blue-800 dark:bg-blue-900/20 dark:text-blue-200">
                   <Check className="h-3 w-3 flex-shrink-0" />
-                  <span className="min-w-0 flex-1 truncate">{fac.user.firstName} {fac.user.lastName} ({departmentOf(fac)}) is approved for {subjectCode || 'this subject'}</span>
+                  <span className="min-w-0 flex-1 truncate">{fac.user.firstName} {fac.user.lastName} ({departmentOf(fac)}) is approved for {subjectCode || 'this course'}</span>
                   <button type="button" onClick={() => toggleApproval(fac)} disabled={approving === String(fac._id)} title="Withdraw the approval" className="rounded p-0.5 hover:bg-blue-100 dark:hover:bg-blue-900/40">
                     <X className="h-3 w-3" />
                   </button>

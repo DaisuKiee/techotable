@@ -127,7 +127,7 @@ const StaffDashboard = ({ user }) => {
     },
     stats.totalSubjects - stats.scheduledSubjects > 0 && {
       icon: BookOpen, tone: 'amber', to: '/schedules',
-      title: `${stats.totalSubjects - stats.scheduledSubjects} subjects not scheduled yet`,
+      title: `${stats.totalSubjects - stats.scheduledSubjects} courses not scheduled yet`,
       detail: stats.term ? `Semester ${stats.term.semester}, AY ${stats.term.academicYear}` : `${stats.scheduledSubjects} of ${stats.totalSubjects} have classes`,
     },
     stats.draftSchedules > 0 && {
@@ -148,7 +148,7 @@ const StaffDashboard = ({ user }) => {
     { icon: GraduationCap, label: 'Students', to: '/students' },
     { icon: UserPlus, label: 'Faculty & invites', to: '/faculty' },
     { icon: Layers, label: 'Sections', to: '/sections' },
-    { icon: BookOpen, label: 'Subjects', to: '/subjects' },
+    { icon: BookOpen, label: 'Courses', to: '/subjects' },
     { icon: BarChart3, label: 'Faculty analytics', to: '/faculty-analytics' },
   ];
 
@@ -220,7 +220,7 @@ const StaffDashboard = ({ user }) => {
         <SkeletonRegion label="Loading dashboard" className="space-y-5">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 xl:grid-cols-6">
             <StatCard loading icon={Calendar} label="Schedules" tone="gray" />
-            <StatCard loading icon={BookOpen} label="Subjects" tone="gray" />
+            <StatCard loading icon={BookOpen} label="Courses" tone="gray" />
             <StatCard loading icon={Users} label="Faculty" tone="blue" />
             <StatCard loading icon={GraduationCap} label="Students" tone="gray" />
             <StatCard loading icon={Layers} label="Sections" tone="blue" />
@@ -320,7 +320,7 @@ const StaffDashboard = ({ user }) => {
             emerald when that part is finished, blue for plain counts. */}
         <StatCard icon={Calendar} label="Schedules" value={stats.totalSchedules} hint={`${stats.publishedSchedules} published · ${stats.draftSchedules} draft`}
           tone={!stats.totalSchedules ? 'gray' : stats.draftSchedules ? 'amber' : 'emerald'} />
-        <StatCard icon={BookOpen} label="Subjects" value={`${pct(stats.scheduledSubjects, stats.totalSubjects)}%`} hint={`${stats.scheduledSubjects} of ${stats.totalSubjects} scheduled${stats.term ? ` · sem ${stats.term.semester}` : ''}`}
+        <StatCard icon={BookOpen} label="Courses" value={`${pct(stats.scheduledSubjects, stats.totalSubjects)}%`} hint={`${stats.scheduledSubjects} of ${stats.totalSubjects} scheduled${stats.term ? ` · sem ${stats.term.semester}` : ''}`}
           tone={!stats.totalSubjects ? 'gray' : stats.scheduledSubjects >= stats.totalSubjects ? 'emerald' : 'amber'} />
         <StatCard icon={Users} label="Faculty" value={stats.activeFaculty} hint={`${stats.teachingFaculty} teaching`} tone="blue" />
         <StatCard icon={GraduationCap} label="Students" value={stats.totalStudents} hint={stats.unassignedStudents ? `${stats.unassignedStudents} need a section` : 'all placed'}

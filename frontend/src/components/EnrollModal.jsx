@@ -24,13 +24,13 @@ const EnrollModal = ({ studentType = 'regular', onClose }) => {
 
   const copy = isIrregular
     ? {
-        heading: 'Join a Subject',
-        label: 'Subject Class Code',
-        hint: '8-character code for a single subject, from your instructor',
-        cta: 'Join Subject',
+        heading: 'Join a Course',
+        label: 'Course Class Code',
+        hint: '8-character code for a single course, from your instructor',
+        cta: 'Join Course',
         bullets: [
-          'You join this one subject only',
-          'The subject is added to your enrolled subject list',
+          'You join this one course only',
+          'The course is added to your enrolled course list',
           "You can see that teacher's announcements and materials",
         ],
       }
@@ -41,7 +41,7 @@ const EnrollModal = ({ studentType = 'regular', onClose }) => {
         cta: 'Join Section',
         bullets: [
           'Your section, year, semester and adviser are set automatically',
-          'Every subject in your section appears as a class',
+          'Every course in your section appears as a class',
           'You can see announcements and materials from each teacher',
         ],
       };
@@ -95,7 +95,7 @@ const EnrollModal = ({ studentType = 'regular', onClose }) => {
                 <AnimatedCheckIcon className="w-6 h-6" color="#16a34a" />
                 <div>
                   <p className="font-bold text-emerald-900 dark:text-emerald-100">
-                    {result.joined === 'subject' ? 'Subject joined' : 'Enrolled in section'}
+                    {result.joined === 'subject' ? 'Course joined' : 'Enrolled in section'}
                   </p>
                   <p className="text-sm text-emerald-700 dark:text-emerald-300 mt-0.5">
                     {result.message}
@@ -155,7 +155,7 @@ const EnrollModal = ({ studentType = 'regular', onClose }) => {
                         </p>
                       </div>
                       <div>
-                        <p className="text-gray-500 dark:text-gray-400 text-xs">Subjects</p>
+                        <p className="text-gray-500 dark:text-gray-400 text-xs">Courses</p>
                         <p className="font-medium text-gray-900 dark:text-white">
                           {result.data?.classCount ?? 0}
                         </p>
@@ -171,7 +171,7 @@ const EnrollModal = ({ studentType = 'regular', onClose }) => {
                     </div>
                     {result.data?.classCount === 0 && (
                       <p className="text-xs text-orange-700 dark:text-orange-400">
-                        No subjects are scheduled for this section yet. They will appear here
+                        No courses are scheduled for this section yet. They will appear here
                         once your program manager publishes the timetable.
                       </p>
                     )}

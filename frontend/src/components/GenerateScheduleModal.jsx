@@ -331,13 +331,13 @@ const SectionInsight = ({ sectionId }) => {
       {subjects.length > 0 && (
         <div className="px-4 py-3">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-            Subjects · {resources.faculty} {section.program} faculty can be assigned
+            Courses · {resources.faculty} {section.program} faculty can be assigned
           </p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs text-gray-500 dark:text-gray-400">
-                  <th className="pb-1.5 pr-3 font-medium">Subject</th>
+                  <th className="pb-1.5 pr-3 font-medium">Course</th>
                   <th className="pb-1.5 pr-3 font-medium">Hours</th>
                   <th className="pb-1.5 pr-3 font-medium">Room</th>
                   <th className="pb-1.5 pr-3 font-medium">Experienced</th>
@@ -370,7 +370,7 @@ const SectionInsight = ({ sectionId }) => {
           </div>
           {subjects.length > 6 && (
             <button type="button" onClick={() => setShowAll((v) => !v)} className="mt-2 text-xs font-medium text-blue-700 hover:underline dark:text-blue-300">
-              {showAll ? 'Show fewer' : `Show all ${subjects.length} subjects`}
+              {showAll ? 'Show fewer' : `Show all ${subjects.length} courses`}
             </button>
           )}
         </div>
@@ -782,7 +782,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
                   </select>
                   {!formData.section && (
                     <p className="text-xs text-gray-500 mt-1">
-                      {loadingSections ? 'Loading sections...' : `${availableSections.length} section${availableSections.length !== 1 ? 's' : ''} available. Pick one to see its subjects, rooms and any problems before generating.`}
+                      {loadingSections ? 'Loading sections...' : `${availableSections.length} section${availableSections.length !== 1 ? 's' : ''} available. Pick one to see its courses, rooms and any problems before generating.`}
                     </p>
                   )}
                   <SectionInsight sectionId={formData.section} />
@@ -1065,7 +1065,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
                         </span>
                       </div>
                       <p className="text-xs text-blue-700">
-                        {stats.scheduledSubjects ?? 0} of {stats.totalSubjects ?? 0} subjects scheduled
+                        {stats.scheduledSubjects ?? 0} of {stats.totalSubjects ?? 0} courses scheduled
                       </p>
                       {previewData.methodNote && (
                         <p className="text-xs text-blue-600 mt-1 italic">
@@ -1218,7 +1218,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
                 {showSubjectList && previewData.preview.schedules && previewData.preview.schedules.length > 0 && (
                   <div className="mb-4">
                     <h5 className="text-sm font-semibold text-gray-900 mb-2">
-                      ✓ Scheduled Subjects ({previewData.preview.schedules.length})
+                      ✓ Scheduled Courses ({previewData.preview.schedules.length})
                     </h5>
                     <div className="space-y-2">
                       {previewData.preview.schedules.map((schedule, idx) => (
@@ -1239,7 +1239,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
                                 {schedule.metadata.facultyExperience > 0 && (
                                   <span
                                     className="text-xs px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded inline-flex items-center gap-1"
-                                    title="Assigned to a teacher who has taught this subject before"
+                                    title="Assigned to a teacher who has taught this course before"
                                   >
                                     <Sparkles size={10} />
                                     experienced
@@ -1285,7 +1285,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
                 {previewData.preview.failed && previewData.preview.failed.length > 0 && (
                   <div className="mb-4">
                     <h5 className="text-sm font-semibold text-red-700 mb-2">
-                      ✗ Failed Subjects ({previewData.preview.failed.length})
+                      ✗ Failed Courses ({previewData.preview.failed.length})
                     </h5>
                     <div className="space-y-2">
                       {previewData.preview.failed.map((fail, idx) => (
@@ -1434,7 +1434,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
                 <p className="text-xs text-blue-800 mt-2">
                   Among the timetables that satisfy all of that, it prefers the one matching
                   your chosen priority — scored from each teacher's recency-weighted history
-                  with the subject, their specialisations, and how evenly load is spread.
+                  with the course, their specialisations, and how evenly load is spread.
                 </p>
                 <p className="text-xs font-medium text-blue-900 mt-2">
                   Nothing is saved until you review the preview and approve it.

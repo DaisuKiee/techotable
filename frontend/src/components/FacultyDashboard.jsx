@@ -58,7 +58,7 @@ const ProfilePrompt = ({ user, faculty }) => {
             {isNew ? 'Welcome! Set up your faculty profile' : 'Finish your faculty profile'}
           </h2>
           <p className="mt-0.5 text-sm text-gray-600 dark:text-gray-300">
-            The scheduling office uses it to give you subjects you’re qualified for and to keep classes out of times you can’t teach.
+            The scheduling office uses it to give you courses you’re qualified for and to keep classes out of times you can’t teach.
             {missing.length > 0 && ` ${missing.length} thing${missing.length === 1 ? '' : 's'} left.`}
           </p>
           <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">

@@ -14,13 +14,13 @@ const PAGE_SIZE = 50;
 /* ---------- Words ---------- */
 
 const NOUN = {
-  schedule: 'a class schedule', subject: 'a subject', section: 'a section', room: 'a room', faculty: 'a faculty record',
+  schedule: 'a class schedule', subject: 'a course', section: 'a section', room: 'a room', faculty: 'a faculty record',
   student: 'a student', user: 'a user account', classSpace: 'a class space', announcement: 'an announcement',
   material: 'a class file', program: 'a program', term: 'a semester', notification: 'notifications', ai: 'AI tools',
   import: 'an import', auth: 'their account', system: 'the system',
 };
 const AREA = {
-  schedule: 'Schedules', subject: 'Subjects', section: 'Sections', room: 'Rooms', faculty: 'Faculty', student: 'Students',
+  schedule: 'Schedules', subject: 'Courses', section: 'Sections', room: 'Rooms', faculty: 'Faculty', student: 'Students',
   user: 'Users', classSpace: 'Class spaces', announcement: 'Announcements', material: 'Class files', program: 'Programs',
   term: 'Semesters', notification: 'Notifications', ai: 'AI', import: 'Imports', auth: 'Account', system: 'Other',
   'analyze-subject-compatibility': 'AI matching', 'background-summary': 'AI summaries',
@@ -41,7 +41,7 @@ const SPECIAL = [
   [/\/profile$/, 'updated their profile'],
   [/\/settings$/, 'changed their settings'],
   [/faculty-invite/, 'invited a faculty member'],
-  [/analyze-subject-compatibility$/, 'ran an AI subject match for a teacher'],
+  [/analyze-subject-compatibility$/, 'ran an AI course match for a teacher'],
   [/recommend-faculty$/, 'asked AI to recommend teachers'],
   [/check-conflicts$/, 'checked a class for conflicts'],
   [/school-year\/preview$/, 'previewed a new school year'],

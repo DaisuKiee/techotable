@@ -48,7 +48,7 @@ const ExcelImportModal = ({ type = 'students', onClose, onComplete }) => {
       ]
     },
     subjects: {
-      title: 'Import Subjects from Excel',
+      title: 'Import Courses from Excel',
       endpoint: 'subjects',
       templateType: 'subjects',
       instructions: [

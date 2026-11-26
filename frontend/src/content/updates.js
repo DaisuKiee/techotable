@@ -21,7 +21,7 @@ export const UPDATES = [
       {
         kind: 'improved',
         text:
-          "A faculty member's educational background and subject expertise are read-only for program managers and the scheduling office. The administrator maintains them.",
+          "A faculty member's educational background and course expertise are read-only for program managers and the scheduling office. The administrator maintains them.",
       },
       {
         kind: 'improved',
@@ -103,8 +103,8 @@ export const UPDATES = [
       'A weekly grid you can drag classes onto, with B-LO beside it to answer questions about the section you are working on.',
     changes: [
       { kind: 'new', text: 'Drag-and-drop weekly builder with live conflict feedback as you place each class.' },
-      { kind: 'new', text: 'B-LO, the builder assistant: ask why a slot is blocked or who else could teach a subject.' },
-      { kind: 'new', text: 'Borrowed teachers: approve a teacher from another department for a specific subject.' },
+      { kind: 'new', text: 'B-LO, the builder assistant: ask why a slot is blocked or who else could teach a course.' },
+      { kind: 'new', text: 'Borrowed teachers: approve a teacher from another department for a specific course.' },
       { kind: 'new', text: 'Section join links, so students enrol themselves instead of being added one by one.' },
       { kind: 'new', text: 'A notification panel, and reminders to faculty about the classes they teach.' },
       { kind: 'fixed', text: 'Gmail addresses containing dots could never sign in.' },
@@ -120,7 +120,7 @@ export const UPDATES = [
       { kind: 'new', text: 'Room management, with a dedicated home room per section.' },
       { kind: 'new', text: 'Draft and publish: a timetable is only visible to students and faculty once published.' },
       { kind: 'improved', text: 'A colour system that means something: green for success, orange for warnings, red for failures.' },
-      { kind: 'improved', text: 'Class Spaces and Subject Management redesigned.' },
+      { kind: 'improved', text: 'Class Spaces and Course Management redesigned.' },
     ],
   },
   {
@@ -153,9 +153,9 @@ export const UPDATES = [
       'Timetables are built by Google OR-Tools CP-SAT, which places a whole section at once instead of one class at a time.',
     changes: [
       { kind: 'new', text: 'Schedule generation by constraint solver, with an equivalent fallback engine.' },
-      { kind: 'new', text: 'Faculty ranked by their experience with the subject.' },
+      { kind: 'new', text: 'Faculty ranked by their experience with the course.' },
       { kind: 'fixed', text: 'NSTP was placed outside the hours first-year sections can attend it.' },
-      { kind: 'new', text: 'Lecture and laboratory hours tracked separately per subject.' },
+      { kind: 'new', text: 'Lecture and laboratory hours tracked separately per course.' },
     ],
   },
 ];

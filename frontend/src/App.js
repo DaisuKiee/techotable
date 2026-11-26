@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
+import SwipeToast from './components/SwipeToast';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { PageStateProvider } from './context/PageStateContext';
@@ -85,7 +86,9 @@ function App() {
             containerStyle={{
               zIndex: 999999, // Container also needs high z-index to appear above modals
             }}
-          />
+          >
+            {(t) => <SwipeToast t={t} />}
+          </Toaster>
           <TermsGate />
           <ErrorBoundary>
           <Routes>

@@ -296,7 +296,7 @@ const StudentModal = ({ student, onClose }) => {
                 )}
               </select>
             </Field>
-            <Field label="Student type" hint={form.studentType === 'irregular' ? 'Takes individual subjects' : 'Follows their section’s schedule'}>
+            <Field label="Student type" hint={form.studentType === 'irregular' ? 'Takes individual courses' : 'Follows their section’s schedule'}>
               <select name="studentType" value={form.studentType} onChange={handleChange} className={inputCls()}>
                 <option value="regular">Regular</option>
                 <option value="irregular">Irregular</option>
@@ -314,11 +314,11 @@ const StudentModal = ({ student, onClose }) => {
         </Panel>
 
         {form.studentType === 'irregular' && (
-          <Panel icon={BookOpen} title="Subjects" aside={<span className="text-xs text-gray-500 dark:text-gray-400">{form.subjectCodes.length} added</span>}>
-            <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">The subjects this irregular student takes. Pick from {form.program} subjects or type a code.</p>
+          <Panel icon={BookOpen} title="Courses" aside={<span className="text-xs text-gray-500 dark:text-gray-400">{form.subjectCodes.length} added</span>}>
+            <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">The courses this irregular student takes. Pick from {form.program} courses or type a code.</p>
             <div className="flex gap-2">
               <input
-                list="student-subject-options"
+                list="student-course-options"
                 value={subjectInput}
                 onChange={(e) => setSubjectInput(e.target.value)}
                 onKeyDown={(e) => {
@@ -328,7 +328,7 @@ const StudentModal = ({ student, onClose }) => {
                 aria-label="Subject code"
                 className={inputCls()}
               />
-              <datalist id="student-subject-options">
+              <datalist id="student-course-options">
                 {subjects.filter((s) => !form.subjectCodes.includes(s.subjectCode?.toUpperCase())).map((s) => (
                   <option key={s._id} value={s.subjectCode}>{s.subjectName}</option>
                 ))}
@@ -342,7 +342,7 @@ const StudentModal = ({ student, onClose }) => {
                 {form.subjectCodes.map((code) => {
                   const known = knownSubject(code);
                   return (
-                    <li key={code} title={known ? known.subjectName : 'Not a subject of this program'} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium ${known ? 'bg-blue-50 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' : 'bg-orange-50 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200'}`}>
+                    <li key={code} title={known ? known.subjectName : 'Not a course of this program'} className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-sm font-medium ${known ? 'bg-blue-50 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' : 'bg-orange-50 text-orange-800 dark:bg-orange-900/30 dark:text-orange-200'}`}>
                       {code}
                       {known && <span className="hidden max-w-[10rem] truncate text-xs font-normal opacity-70 sm:inline">{known.subjectName}</span>}
                       <button type="button" onClick={() => removeSubject(code)} aria-label={`Remove ${code}`} className="rounded opacity-70 hover:opacity-100"><X className="h-3.5 w-3.5" /></button>
@@ -351,7 +351,7 @@ const StudentModal = ({ student, onClose }) => {
                 })}
               </ul>
             ) : (
-              <p className="mt-3 rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400">No subjects yet</p>
+              <p className="mt-3 rounded-lg border border-dashed border-gray-300 p-4 text-center text-sm text-gray-500 dark:border-gray-600 dark:text-gray-400">No courses yet</p>
             )}
           </Panel>
         )}

@@ -123,7 +123,7 @@ const TableSkeleton = ({ withActions = false }) => (
         <thead className="bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
           <tr>
             <th className="px-4 py-3 w-10"><Bone className="h-4 w-4" /></th>
-            {['Subject', 'Section', 'Faculty', 'Room', 'Schedule', 'Status'].map((h) => <th key={h} className={TH_CLASS}>{h}</th>)}
+            {['Course', 'Section', 'Faculty', 'Room', 'Schedule', 'Status'].map((h) => <th key={h} className={TH_CLASS}>{h}</th>)}
             {withActions && <th className="px-4 py-3 text-right text-xs font-semibold text-gray-700 dark:text-gray-300 uppercase tracking-wider">Actions</th>}
           </tr>
         </thead>
@@ -360,7 +360,7 @@ const SchedulePage = () => {
         const response = await subjectAPI.getAll(params);
         if (!cancelled) setSubjects(response.data.data || []);
       } catch (error) {
-        console.error('Load subjects error:', error);
+        console.error('Load courses error:', error);
       }
     })();
 
@@ -991,7 +991,7 @@ const SchedulePage = () => {
               <input
                 ref={searchRef}
                 type="text"
-                placeholder="Search by subject, faculty, room, or section…  ( / )"
+                placeholder="Search by course, faculty, room, or section…  ( / )"
                 aria-label="Search schedules"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -1408,7 +1408,7 @@ const SchedulePage = () => {
                           title={allSelected ? 'Deselect All' : 'Select All'}
                         />
                       </th>
-                      <SortHeader label="Subject" sortKey="subject" activeKey={sort.key} dir={sort.dir} onSort={handleSort} />
+                      <SortHeader label="Course" sortKey="subject" activeKey={sort.key} dir={sort.dir} onSort={handleSort} />
                       <SortHeader label="Section" sortKey="section" activeKey={sort.key} dir={sort.dir} onSort={handleSort} />
                       <SortHeader label="Faculty" sortKey="faculty" activeKey={sort.key} dir={sort.dir} onSort={handleSort} />
                       <SortHeader label="Room" sortKey="room" activeKey={sort.key} dir={sort.dir} onSort={handleSort} />

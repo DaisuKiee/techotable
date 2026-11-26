@@ -230,7 +230,7 @@ const StudentDashboard = ({ user }) => {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
             <StatCard loading icon={CalendarDays} label="Today" tone="blue" />
             <StatCard loading icon={Clock} label="This week" tone="violet" />
-            <StatCard loading icon={BookOpen} label="Subjects" tone="blue" />
+            <StatCard loading icon={BookOpen} label="Courses" tone="blue" />
             <StatCard loading icon={CheckCircle2} label="Status" tone="gray" />
           </div>
           <div className="grid gap-4 lg:grid-cols-3">
@@ -248,7 +248,7 @@ const StudentDashboard = ({ user }) => {
               </ul>
             </Panel>
           </div>
-          <Panel icon={BookOpen} title="My subjects">
+          <Panel icon={BookOpen} title="My courses">
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{[0, 1, 2].map((i) => <ClassCardSkeleton key={i} />)}</div>
           </Panel>
         </SkeletonRegion>
@@ -280,10 +280,10 @@ const StudentDashboard = ({ user }) => {
       <EmptyState
         icon={CalendarClock}
         tone="blue"
-        title={isIrregular ? 'Your subjects aren’t scheduled yet' : `You’re in ${profile.sectionCode}`}
+        title={isIrregular ? 'Your courses aren’t scheduled yet' : `You’re in ${profile.sectionCode}`}
       >
         {isIrregular
-          ? `You’ve joined ${(profile.subjectCodes || []).length} subject${(profile.subjectCodes || []).length === 1 ? '' : 's'}, but the schedule for ${termLabel} hasn’t been published yet. `
+          ? `You’ve joined ${(profile.subjectCodes || []).length} course${(profile.subjectCodes || []).length === 1 ? '' : 's'}, but the schedule for ${termLabel} hasn’t been published yet. `
           : `The class schedule for ${termLabel} hasn’t been published yet. `}
         Your classes and timetable will show up here automatically as soon as the program office releases it. You don’t need to do anything.
       </EmptyState>
@@ -293,7 +293,7 @@ const StudentDashboard = ({ user }) => {
       <EmptyState
         icon={KeyRound}
         tone="amber"
-        title={isIrregular ? 'Join your subjects' : 'Join your section'}
+        title={isIrregular ? 'Join your courses' : 'Join your section'}
         action={(
           <Link to="/classes" className="mt-4 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700">
             <KeyRound className="h-4 w-4" /> {isIrregular ? 'Enter a class code' : 'Enter enrollment code'}
@@ -301,7 +301,7 @@ const StudentDashboard = ({ user }) => {
         )}
       >
         {isIrregular
-          ? 'Ask each instructor for the class code of their subject and enter it in My Classes.'
+          ? 'Ask each instructor for the class code of their course and enter it in My Classes.'
           : 'Ask your program office for your section’s enrollment code. Once you join, your classes and schedule appear here.'}
       </EmptyState>
     );
@@ -316,12 +316,12 @@ const StudentDashboard = ({ user }) => {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4 sk-enter">
             <StatCard icon={CalendarDays} label="Today" value={today.length} hint={today.length ? `${fmtSpan(Math.round(totals.todayHours * 60))} of class` : 'no classes today'} tone="blue" />
             <StatCard icon={Clock} label="This week" value={`${Math.round(totals.weekHours * 10) / 10}h`} hint={`${meetings.length} class meetings`} tone="violet" />
-            <StatCard icon={BookOpen} label="Subjects" value={classes.length} hint={`${totals.units} units total`} tone="blue" />
+            <StatCard icon={BookOpen} label="Courses" value={classes.length} hint={`${totals.units} units total`} tone="blue" />
             <StatCard
               icon={profile.enrollmentStatus === 'enrolled' ? CheckCircle2 : AlertTriangle}
               label="Status"
               value={profile.enrollmentStatus === 'enrolled' ? 'Enrolled' : (profile.enrollmentStatus || 'Unknown').replace('_', ' ')}
-              hint={profile.sectionCode || `${(profile.subjectCodes || []).length} subjects`}
+              hint={profile.sectionCode || `${(profile.subjectCodes || []).length} courses`}
               tone={profile.enrollmentStatus === 'enrolled' ? 'emerald' : 'amber'}
             />
           </div>
@@ -448,8 +448,8 @@ const StudentDashboard = ({ user }) => {
           <Panel
             className="sk-enter"
             icon={BookOpen}
-            title="My subjects"
-            subtitle={`${classes.length} subjects · ${totals.units} units${totals.announcements ? ` · ${totals.announcements} announcements` : ''}`}
+            title="My courses"
+            subtitle={`${classes.length} courses · ${totals.units} units${totals.announcements ? ` · ${totals.announcements} announcements` : ''}`}
             action={(
               <Link to="/classes" className="inline-flex items-center gap-1 whitespace-nowrap text-sm font-medium text-blue-600 hover:underline dark:text-blue-400">
                 My classes <ArrowRight className="h-4 w-4" />

@@ -16,7 +16,7 @@ const fmt = (t) => {
 const QUICK_QUESTIONS = [
   'What should I place next?',
   'Check this week for problems',
-  'Which teacher fits the remaining subjects best?',
+  'Which teacher fits the remaining courses best?',
   'How can I make the days more compact?',
 ];
 
@@ -246,7 +246,7 @@ const BuilderAssistant = ({ sectionKey, sectionLabel, onSuggest, onAsk, onAdd, f
       {tab === 'suggest' ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           <p className="mb-3 text-xs text-gray-600 dark:text-gray-300">
-            Finds the best times, teachers and rooms for the subjects not on the grid yet, working around everything already placed.
+            Finds the best times, teachers and rooms for the courses not on the grid yet, working around everything already placed.
           </p>
           <button
             type="button"
@@ -265,7 +265,7 @@ const BuilderAssistant = ({ sectionKey, sectionLabel, onSuggest, onAsk, onAdd, f
               {schedules.length === 0 ? (
                 <p className="rounded-lg bg-emerald-50 p-2.5 text-xs text-emerald-800 dark:bg-emerald-900/20 dark:text-emerald-200">
                   <CheckCircle className="mr-1 inline h-3.5 w-3.5" />
-                  {result.message || 'Every subject already has its classes. Nothing left to suggest.'}
+                  {result.message || 'Every course already has its classes. Nothing left to suggest.'}
                 </p>
               ) : (
                 <>
@@ -410,7 +410,7 @@ const BuilderAssistant = ({ sectionKey, sectionLabel, onSuggest, onAsk, onAdd, f
             {historyLoaded && messages.length === 0 && (
               <div>
                 <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">
-                  Hi! I&apos;m B-LO. Ask me about this section: I can see the grid, the subjects still missing and each teacher&apos;s load.
+                  Hi! I'm B-LO. Ask me about this section: I can see the grid, the courses still missing and each teacher's load.
                 </p>
                 <div className="flex flex-col gap-1.5">
                   {QUICK_QUESTIONS.map((q) => (

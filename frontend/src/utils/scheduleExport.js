@@ -13,7 +13,7 @@ export const exportToCSV = (schedules, filename = 'schedule.csv') => {
   // Define CSV headers
   const headers = [
     'Subject Code',
-    'Subject Name',
+    'Course Name',
     'Faculty',
     'Room',
     'Program',
@@ -642,7 +642,7 @@ export const exportToPrintableHTML = (schedules, filters = {}) => {
         <thead>
           <tr>
             <th>Subject Code</th>
-            <th>Subject Name</th>
+            <th>Course Name</th>
             <th>Faculty</th>
             <th>Day</th>
             <th>Time</th>

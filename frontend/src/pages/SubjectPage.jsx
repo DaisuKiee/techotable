@@ -138,8 +138,8 @@ const SubjectCard = ({ subject, showPlace, onEdit, onDelete, onCodes, onCopy }) 
         </button>
         <span className="flex items-center">
           <IconButton title="Copy code" onClick={() => onCopy(subject.subjectCode)}><Copy className="h-4 w-4" /></IconButton>
-          <IconButton title="Edit subject" onClick={() => onEdit(subject)}><Edit2 className="h-4 w-4" /></IconButton>
-          <IconButton title="Delete subject" danger onClick={() => onDelete(subject)}><Trash2 className="h-4 w-4" /></IconButton>
+          <IconButton title="Edit course" onClick={() => onEdit(subject)}><Edit2 className="h-4 w-4" /></IconButton>
+          <IconButton title="Delete course" danger onClick={() => onDelete(subject)}><Trash2 className="h-4 w-4" /></IconButton>
         </span>
       </footer>
     </article>
@@ -153,7 +153,7 @@ const SubjectTable = ({ subjects, onEdit, onDelete, onCodes, onCopy }) => (
         <thead className="border-b border-gray-100 text-left text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:border-gray-700">
           <tr>
             <th className="px-4 py-3">Code</th>
-            <th className="px-4 py-3">Subject</th>
+            <th className="px-4 py-3">Course</th>
             <th className="px-4 py-3">Where</th>
             <th className="px-4 py-3 text-center">Units</th>
             <th className="px-4 py-3 text-center">Lec</th>
@@ -180,8 +180,8 @@ const SubjectTable = ({ subjects, onEdit, onDelete, onCodes, onCopy }) => (
                 <td className="whitespace-nowrap px-4 py-3 text-right">
                   <IconButton title="Enrollment codes" onClick={() => onCodes(s)}><KeyRound className="h-4 w-4" /></IconButton>
                   <IconButton title="Copy code" onClick={() => onCopy(s.subjectCode)}><Copy className="h-4 w-4" /></IconButton>
-                  <IconButton title="Edit subject" onClick={() => onEdit(s)}><Edit2 className="h-4 w-4" /></IconButton>
-                  <IconButton title="Delete subject" danger onClick={() => onDelete(s)}><Trash2 className="h-4 w-4" /></IconButton>
+                  <IconButton title="Edit course" onClick={() => onEdit(s)}><Edit2 className="h-4 w-4" /></IconButton>
+                  <IconButton title="Delete course" danger onClick={() => onDelete(s)}><Trash2 className="h-4 w-4" /></IconButton>
                 </td>
               </tr>
             );
@@ -194,7 +194,7 @@ const SubjectTable = ({ subjects, onEdit, onDelete, onCodes, onCopy }) => (
 
 /** Loading: folder tiles at the real tile size (glyph, title, count, hint). */
 const FolderSkeleton = () => (
-  <SkeletonRegion label="Loading subjects" className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+  <SkeletonRegion label="Loading courses" className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
     {Array.from({ length: 4 }).map((_, i) => (
       <div key={i} className="flex flex-col items-center gap-0.5 p-3">
         <Bone className="h-20 w-24 rounded-xl" />
@@ -208,7 +208,12 @@ const FolderSkeleton = () => (
 
 const SubjectPage = () => {
   const { user } = useAuth();
-  const { programCodes: PROGRAMS } = usePrograms();
+  const { programCodes: PROGRAMS, programs } = usePrograms();
+  // Full program records by code, so each program's curriculum categories are to hand.
+  const programByCode = useMemo(
+    () => Object.fromEntries((programs || []).map((p) => [p.code, p])),
+    [programs]
+  );
   const { getPageState, savePageState } = usePageState();
   const isPM = user?.role === 'program_manager';
 
@@ -216,6 +221,8 @@ const SubjectPage = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [program, setProgram] = useState(isPM ? user?.program || '' : saved.program);
   const [year, setYear] = useState(saved.year);
+  // Curriculum-category filter within a program ('' = all, '__none__' = untagged).
+  const [categoryFilter, setCategoryFilter] = useState('');
   const [semester, setSemester] = useState(saved.semester); // 0 = both
   const [view, setView] = useState(saved.view);
 
@@ -241,7 +248,7 @@ const SubjectPage = () => {
     {
       cacheDuration: 5 * 60 * 1000,
       enabled: true,
-      onError: (err) => toast.error(getErrorMessage(err, 'Failed to load subjects')),
+      onError: (err) => toast.error(getErrorMessage(err, 'Failed to load courses')),
     }
   );
 
@@ -261,7 +268,35 @@ const SubjectPage = () => {
     return Object.entries(m).sort(([a], [b]) => a.localeCompare(b));
   }, [subjects, PROGRAMS]);
 
-  const inProgram = useMemo(() => subjects.filter((s) => !program || s.program === program), [subjects, program]);
+  const inProgram = useMemo(() => subjects.filter((s) =>
+    (!program || s.program === program)
+    && (!program || !categoryFilter
+      || (categoryFilter === '__none__' ? !s.category : (s.category || '') === categoryFilter))
+  ), [subjects, program, categoryFilter]);
+
+  // Category chips for the current program: the categories actually present on
+  // its courses, ordered by the official curriculum where possible, plus an
+  // "Uncategorised" chip when some courses have no category yet.
+  const programCategories = useMemo(() => {
+    if (!program) return { cats: [], hasBlank: false, counts: {} };
+    const counts = {};
+    let hasBlank = false;
+    subjects.forEach((s) => {
+      if (s.program !== program) return;
+      if (s.category) counts[s.category] = (counts[s.category] || 0) + 1;
+      else hasBlank = true;
+    });
+    const order = [];
+    const add = (c) => { const v = String(c || '').trim(); if (v && !order.includes(v)) order.push(v); };
+    (programByCode[program]?.curriculum || []).forEach((sec) => {
+      if (sec.items?.length) sec.items.forEach((it) => add(it.code));
+      else add(sec.code);
+    });
+    const present = Object.keys(counts);
+    const ordered = order.filter((c) => present.includes(c));
+    const extras = present.filter((c) => !order.includes(c)).sort();
+    return { cats: [...ordered, ...extras], hasBlank, counts };
+  }, [subjects, program, programByCode]);
   const q = searchTerm.toLowerCase().trim();
   const searching = !!q;
   const searchResults = useMemo(() => (q
@@ -287,19 +322,19 @@ const SubjectPage = () => {
   const handleDelete = (subject) => {
     setConfirmDialog({
       isOpen: true,
-      title: 'Delete subject',
-      message: 'Delete this subject? This action cannot be undone.',
+      title: 'Delete course',
+      message: 'This permanently deletes the course and any scheduled classes for it, and frees its subject code to be used again. This cannot be undone.',
       itemName: `${subject.subjectCode} - ${subject.subjectName}`,
       onConfirm: async () => {
         try {
           await subjectAPI.delete(subject._id);
-          toast.success('Subject deleted');
+          toast.success('Course deleted');
           reloadSubjects();
         } catch (error) {
           const msg = error.response?.data?.message;
           toast.error(error.response?.status === 403 && !msg?.includes('program')
-            ? 'You do not have permission to delete this subject'
-            : msg || error.message || 'Failed to delete subject');
+            ? 'You do not have permission to delete this course'
+            : msg || error.message || 'Failed to delete course');
         } finally {
           closeConfirm();
         }
@@ -315,8 +350,8 @@ const SubjectPage = () => {
 
   const cardProps = { onEdit: handleEdit, onDelete: handleDelete, onCodes: handleCodes, onCopy: copySubjectCode };
 
-  const goPrograms = () => { if (!isPM) setProgram(''); setYear(null); setSemester(0); setSearchTerm(''); };
-  const goProgram = (p) => { setProgram(p); setYear(null); setSemester(0); setSearchTerm(''); };
+  const goPrograms = () => { if (!isPM) setProgram(''); setYear(null); setSemester(0); setSearchTerm(''); setCategoryFilter(''); };
+  const goProgram = (p) => { setProgram(p); setYear(null); setSemester(0); setSearchTerm(''); setCategoryFilter(''); };
   const goYear = (y) => { setYear(y); setSemester(0); };
 
   /* ---- Pieces ------------------------------------------------------ */
@@ -325,7 +360,7 @@ const SubjectPage = () => {
     const lec = sumHours(list, 'lectureHours');
     const lab = sumHours(list, 'labHours');
     return [
-      `${list.length} ${list.length === 1 ? 'subject' : 'subjects'}`,
+      `${list.length} ${list.length === 1 ? 'course' : 'courses'}`,
       `${sumUnits(list)} units`,
       lec || lab ? `${lec} h lec · ${lab} h lab a week` : null,
     ].filter(Boolean).join(' · ');
@@ -354,7 +389,7 @@ const SubjectPage = () => {
   );
 
   const crumbs = [
-    { label: 'Subjects', onClick: isPM ? null : goPrograms },
+    { label: 'Courses', onClick: isPM ? null : goPrograms },
     program && { label: program, onClick: () => goProgram(program) },
     year && !searching && { label: yearLabel(year) },
   ].filter(Boolean);
@@ -369,17 +404,17 @@ const SubjectPage = () => {
           <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
             <div className="min-w-0">
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-400">Curriculum</p>
-              <h1 className="mt-0.5 text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl">Subject Management</h1>
+              <h1 className="mt-0.5 text-2xl font-bold text-gray-900 dark:text-white sm:text-3xl">Course Management</h1>
               {!loading && (
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  {allTotal.length} {allTotal.length === 1 ? 'subject' : 'subjects'}
+                  {allTotal.length} {allTotal.length === 1 ? 'course' : 'courses'}
                   {!isPM && programCounts.length > 1 && ` across ${programCounts.length} programs`}
                   {` · ${sumUnits(allTotal)} units`}
                 </p>
               )}
             </div>
             <div className="flex items-center gap-2">
-              <SearchField value={searchTerm} onChange={setSearchTerm} placeholder={program ? `Search ${program} subjects` : 'Code, name or prerequisite'} className="flex-1 md:w-72 md:flex-none" />
+              <SearchField value={searchTerm} onChange={setSearchTerm} placeholder={program ? `Search ${program} courses` : 'Code, name or prerequisite'} className="flex-1 md:w-72 md:flex-none" />
               <button
                 type="button"
                 onClick={() => setShowExcelImportModal(true)}
@@ -392,7 +427,7 @@ const SubjectPage = () => {
                 onClick={handleCreate}
                 className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-gray-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
               >
-                <Plus className="h-4 w-4" /><span className="hidden sm:inline">Add subject</span>
+                <Plus className="h-4 w-4" /><span className="hidden sm:inline">Add course</span>
               </button>
             </div>
           </div>
@@ -448,22 +483,37 @@ const SubjectPage = () => {
             </div>
           )}
 
+          {/* Curriculum-category filter (within a program) */}
+          {!searching && program && (level === 'years' || level === 'year') && programCategories.cats.length > 0 && (
+            <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+              <Chip on={!categoryFilter} onClick={() => setCategoryFilter('')}>All categories</Chip>
+              {programCategories.cats.map((c) => (
+                <Chip key={c} on={categoryFilter === c} onClick={() => setCategoryFilter(c)}>
+                  {c} <span className="text-xs opacity-60">{programCategories.counts[c]}</span>
+                </Chip>
+              ))}
+              {programCategories.hasBlank && (
+                <Chip on={categoryFilter === '__none__'} onClick={() => setCategoryFilter('__none__')}>Uncategorised</Chip>
+              )}
+            </div>
+          )}
+
           {/* Body */}
           {loading && !subjects.length ? <FolderSkeleton /> : subjects.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-gray-300 px-6 py-16 text-center dark:border-gray-700">
               <BookOpen className="mx-auto mb-3 h-10 w-10 text-gray-300 dark:text-gray-600" />
-              <p className="font-semibold text-gray-800 dark:text-gray-100">No subjects yet</p>
-              <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500 dark:text-gray-400">Add subjects one by one or import the curriculum from Excel.</p>
+              <p className="font-semibold text-gray-800 dark:text-gray-100">No courses yet</p>
+              <p className="mx-auto mt-1 max-w-sm text-sm text-gray-500 dark:text-gray-400">Add courses one by one or import the curriculum from Excel.</p>
               <div className="mt-5 flex justify-center gap-2">
                 <button type="button" onClick={() => setShowExcelImportModal(true)} className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm font-medium dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">Import</button>
-                <button type="button" onClick={handleCreate} className="rounded-xl bg-gray-900 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-gray-900">Add subject</button>
+                <button type="button" onClick={handleCreate} className="rounded-xl bg-gray-900 px-4 py-2 text-sm font-semibold text-white dark:bg-white dark:text-gray-900">Add course</button>
               </div>
             </div>
           ) : level === 'search' ? (
             searchResults.length ? renderList(searchResults, true) : (
               <div className="rounded-2xl border border-dashed border-gray-300 px-6 py-14 text-center dark:border-gray-700">
                 <Search className="mx-auto mb-3 h-9 w-9 text-gray-300 dark:text-gray-600" />
-                <p className="font-medium text-gray-700 dark:text-gray-200">No subjects match</p>
+                <p className="font-medium text-gray-700 dark:text-gray-200">No courses match</p>
                 <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">Try a subject code, part of the name, or a prerequisite code.</p>
               </div>
             )
@@ -472,7 +522,7 @@ const SubjectPage = () => {
               {programCounts.map(([p, n]) => folder({
                 key: p,
                 title: p,
-                sub: `${n} ${n === 1 ? 'subject' : 'subjects'}`,
+                sub: `${n} ${n === 1 ? 'course' : 'courses'}`,
                 hint: n ? `${sumUnits(subjects.filter((s) => s.program === p))} units` : 'Empty',
                 onClick: () => goProgram(p),
               }))}
@@ -485,7 +535,7 @@ const SubjectPage = () => {
                 return folder({
                   key: y,
                   title: yearLabel(y),
-                  sub: `${list.length} ${list.length === 1 ? 'subject' : 'subjects'} · ${sumUnits(list)} units`,
+                  sub: `${list.length} ${list.length === 1 ? 'course' : 'courses'} · ${sumUnits(list)} units`,
                   hint: list.length ? `1st sem ${s1} · 2nd sem ${list.length - s1}` : 'Empty',
                   onClick: () => goYear(y),
                 });
@@ -517,7 +567,7 @@ const SubjectPage = () => {
                         onClick={handleCreate}
                         className="flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-gray-300 px-6 py-8 text-sm text-gray-500 hover:border-gray-400 hover:text-gray-900 dark:border-gray-700 dark:text-gray-400 dark:hover:text-white"
                       >
-                        <Plus className="h-4 w-4" /> No subjects in the {semLabel(sem).toLowerCase()} yet. Add one
+                        <Plus className="h-4 w-4" /> No courses in the {semLabel(sem).toLowerCase()} yet. Add one
                       </button>
                     )}
                   </section>
@@ -525,6 +575,7 @@ const SubjectPage = () => {
               })}
             </div>
           )}
+
         </div>
       </div>
 

@@ -196,7 +196,7 @@ const ScheduleModal = ({ mode, schedule, subjects: propSubjects, sections: propS
             {/* Subject */}
             <div>
               <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                Subject <span className="text-red-500">*</span>
+                Course <span className="text-red-500">*</span>
               </label>
               <select
                 name="subject"
@@ -205,7 +205,7 @@ const ScheduleModal = ({ mode, schedule, subjects: propSubjects, sections: propS
                 required
                 className="w-full px-4 py-2.5 border-2 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-all"
               >
-                <option value="">Select subject...</option>
+                <option value="">Select course...</option>
                 {subjects.map(subj => (
                   <option key={subj._id} value={subj._id}>
                     {subj.subjectCode} - {subj.subjectName} ({subj.program})

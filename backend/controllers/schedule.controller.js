@@ -9,6 +9,7 @@ const {
   ensureClassSpacesForSchedules,
   syncClassSpaceForSchedule,
   deactivateClassSpaceForSchedule,
+  hardDeleteClassSpaceForSchedule,
 } = require('../services/classSpace.service');
 const {
   attachScheduleRoomLabels,
@@ -502,16 +503,15 @@ exports.deleteSchedule = async (req, res) => {
 
     // Faculty load is computed from saved schedules (utils/facultyLoad), not kept in a counter.
 
-    // Soft delete
-    schedule.isActive = false;
-    await schedule.save();
-
-    // The class space has to go with it. It was left active before, so a deleted
-    // class kept appearing in the students' and teacher's class list with no way
-    // to remove it, and syncSectionEnrollment kept re-enrolling students.
-    await deactivateClassSpaceForSchedule(schedule);
-
+    // Notify before the row is gone, while the populated subject/section are
+    // still readable.
     notifyScheduleEvent(schedule, 'removed', { actor: actorOf(req) });
+
+    // Permanently remove the class and its class space (materials, enrollments
+    // and the students' links to it go with it), rather than leaving a hidden
+    // isActive:false row behind.
+    await hardDeleteClassSpaceForSchedule(schedule);
+    await schedule.deleteOne();
 
     res.status(200).json({
       success: true,

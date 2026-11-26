@@ -1,11 +1,15 @@
 const Faculty = require('../models/Faculty.model');
 const User = require('../models/User.model');
 const Schedule = require('../models/Schedule.model');
+const Subject = require('../models/Subject.model');
+const Section = require('../models/Section.model');
+const ClassSpace = require('../models/ClassSpace.model');
 const { validationResult } = require('express-validator');
 
 const { getFacultyLoads, EMPTY_LOAD } = require('../utils/facultyLoad');
 const { sendError, sendValidationErrors } = require('../middleware/error.middleware');
 const { notifyAccountApproved } = require('../services/inAppNotification.service');
+const { hardDeleteClassSpaceForSchedule } = require('../services/classSpace.service');
 
 /**
  * Attach the real load (computed from saved classes) to faculty documents.
@@ -496,27 +500,37 @@ exports.deleteFaculty = async (req, res) => {
       });
     }
 
-    // Soft delete by deactivating. Their classes keep the assignment so the
-    // timetable doesn't silently lose a teacher; the response says how many
-    // need reassigning.
-    faculty.isActive = false;
-    clearStoredLoad(faculty);
-    await faculty.save();
-    const stillAssigned = await Schedule.countDocuments({ faculty: faculty._id, isActive: true });
-
-    // Also deactivate user account
-    const user = await User.findById(faculty.user);
-    if (user) {
-      user.isActive = false;
-      await user.save();
+    // Permanently delete the faculty member and everything that pointed at them,
+    // so their employee ID and email are freed and nothing is left dangling.
+    // Their classes are removed with them (a class can't exist without a
+    // teacher); the response says how many were taken down.
+    const schedules = await Schedule.find({ faculty: faculty._id }).select('_id');
+    for (const schedule of schedules) {
+      await hardDeleteClassSpaceForSchedule(schedule);
     }
+    await Schedule.deleteMany({ faculty: faculty._id });
+
+    // Clear the soft links other records keep to this teacher.
+    await ClassSpace.updateMany({ faculty: faculty._id }, { $set: { faculty: null } });
+    await Section.updateMany({ adviser: faculty._id }, { $set: { adviser: null } });
+    await Subject.updateMany(
+      { 'guestFaculty.faculty': faculty._id },
+      { $pull: { guestFaculty: { faculty: faculty._id } } }
+    );
+
+    // Remove their login account (and its facultyProfile link goes with it).
+    if (faculty.user) {
+      await User.deleteOne({ _id: faculty.user });
+    }
+
+    await Faculty.deleteOne({ _id: faculty._id });
 
     res.status(200).json({
       success: true,
-      message: stillAssigned > 0
-        ? `Faculty member deactivated. ${stillAssigned} class${stillAssigned === 1 ? ' is' : 'es are'} still assigned to them and need a new teacher.`
-        : 'Faculty member deactivated successfully',
-      data: { assignedClasses: stillAssigned }
+      message: schedules.length > 0
+        ? `Faculty member deleted. ${schedules.length} class${schedules.length === 1 ? '' : 'es'} assigned to them ${schedules.length === 1 ? 'was' : 'were'} also removed.`
+        : 'Faculty member deleted',
+      data: { classesRemoved: schedules.length }
     });
 
   } catch (error) {

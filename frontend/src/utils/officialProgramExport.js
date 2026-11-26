@@ -464,7 +464,7 @@ export const exportSectionProgram = async (schedules, filters = {}) => {
 
             <div class="totals">
               <span>Total Units: ${totalUnits}</span>
-              <span>Subjects: ${subjects.length}</span>
+              <span>Courses: ${subjects.length}</span>
               <span>Hours/Week: ${weeklyHours(list)}</span>
             </div>
             ${signatories(filters)}

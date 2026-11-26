@@ -341,7 +341,7 @@ const StudentPage = () => {
           <StatCard loading={loading} icon={Users} label="Students" value={counts.total} hint={hasFilters ? 'matching filters' : 'in total'} tone="indigo" active={!hasFilters} onClick={clearFilters} />
           <StatCard loading={loading} icon={UserCheck} label="Enrolled" value={counts.enrolled} hint="click to show only these" tone="emerald" active={filters.status === 'enrolled'} onClick={() => toggleFilter('status', 'enrolled')} />
           <StatCard loading={loading} icon={AlertTriangle} label="No section" value={counts.unassigned} hint={counts.unassigned ? 'need a section assigned' : 'everyone is placed'} tone="amber" active={filters.assignment === 'unassigned'} onClick={() => toggleFilter('assignment', 'unassigned')} />
-          <StatCard loading={loading} icon={Shuffle} label="Irregular" value={counts.irregular} hint="take individual subjects" tone="blue" active={filters.studentType === 'irregular'} onClick={() => toggleFilter('studentType', 'irregular')} />
+          <StatCard loading={loading} icon={Shuffle} label="Irregular" value={counts.irregular} hint="take individual courses" tone="blue" active={filters.studentType === 'irregular'} onClick={() => toggleFilter('studentType', 'irregular')} />
         </div>
 
         {/* Search and filters */}
@@ -498,7 +498,7 @@ const StudentPage = () => {
                   </div>
                   {student.studentType === 'irregular' && student.subjectCodes?.length > 0 && (
                     <div className="col-span-2">
-                      <dt className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><BookOpen className="h-3 w-3" /> Subjects</dt>
+                      <dt className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"><BookOpen className="h-3 w-3" /> Courses</dt>
                       <dd className="mt-1 flex flex-wrap gap-1">
                         {student.subjectCodes.map((c) => (
                           <span key={c} className="rounded bg-orange-50 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">{c}</span>

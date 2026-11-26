@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { subjectAPI, getErrorMessage } from '../services/api';
 import toast from 'react-hot-toast';
 import { BookOpen, GraduationCap, CheckSquare, X } from 'lucide-react';
@@ -11,7 +11,7 @@ const YEAR_LEVELS = [1, 2, 3, 4];
 const SUBJECT_TYPES = ['Lecture', 'Laboratory', 'Both'];
 
 const SubjectModal = ({ mode, subject, onClose }) => {
-  const { programCodes: PROGRAMS } = usePrograms();
+  const { programCodes: PROGRAMS, programs } = usePrograms();
   const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -30,9 +30,24 @@ const SubjectModal = ({ mode, subject, onClose }) => {
     yearLevel: 1,
     semester: 1,
     type: 'Lecture',
+    category: '',
     prerequisites: [],
     isActive: true
   });
+
+  // Curriculum categories (GEC, GEE, CC, PC, OJT…) for the chosen program, from
+  // its official breakdown. Drives the Category dropdown so the filter and the
+  // course share the same vocabulary.
+  const categoryOptions = useMemo(() => {
+    const prog = (programs || []).find((p) => p.code === formData.program);
+    const out = [];
+    const add = (c) => { const v = String(c || '').trim(); if (v && !out.includes(v)) out.push(v); };
+    (prog?.curriculum || []).forEach((sec) => {
+      if (sec.items?.length) sec.items.forEach((it) => add(it.code));
+      else add(sec.code);
+    });
+    return out;
+  }, [programs, formData.program]);
 
   useEffect(() => {
     if (mode === 'edit' && subject) {
@@ -47,6 +62,8 @@ const SubjectModal = ({ mode, subject, onClose }) => {
         yearLevel: subject.yearLevel || 1,
         semester: subject.semester || 1,
         type: subject.type || 'Lecture',
+        category: subject.category || '',
+        prerequisites: subject.prerequisites?.map((p) => (typeof p === 'object' ? p._id : p)) || [],
         isActive: subject.isActive !== false
       });
     }
@@ -97,11 +114,11 @@ const SubjectModal = ({ mode, subject, onClose }) => {
       if (mode === 'create') {
         const response = await subjectAPI.create(submitData);
         console.log('[SubjectModal] Create response:', response);
-        toast.success('Subject created successfully');
+        toast.success('Course created successfully');
       } else {
         const response = await subjectAPI.update(subject._id, submitData);
         console.log('[SubjectModal] Update response:', response);
-        toast.success('Subject updated successfully');
+        toast.success('Course updated successfully');
       }
       onClose(true);
     } catch (error) {
@@ -131,7 +148,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
       variant="drawer"
       size="lg"
       onClose={() => onClose(false)}
-      label={mode === 'edit' ? 'Edit subject' : 'Add subject'}
+      label={mode === 'edit' ? 'Edit course' : 'Add course'}
       busy={loading}
       // Grey canvas, so the white "Basic Information" and "Scheduling" cards
       // below read as cards instead of blending into the panel. Same as
@@ -143,10 +160,10 @@ const SubjectModal = ({ mode, subject, onClose }) => {
           <div className="flex items-start justify-between gap-3">
             <div className="flex-1 min-w-0">
               <p className="text-white/70 text-xs font-medium uppercase tracking-wide mb-1">
-                {mode === 'create' ? 'Create a new subject' : 'Update subject information'}
+                {mode === 'create' ? 'Create a new course' : 'Update course information'}
               </p>
               <h2 className="text-2xl font-bold text-white break-words">
-                {mode === 'create' ? 'Add New Subject' : 'Edit Subject'}
+                {mode === 'create' ? 'Add New Course' : 'Edit Course'}
               </h2>
             </div>
             <button
@@ -186,7 +203,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
               </button>
             </div>
           )}
-          <form onSubmit={handleSubmit} id="subject-form">
+          <form onSubmit={handleSubmit} id="course-form">
               {/* Basic Information */}
               <div className="bg-white dark:bg-gray-800 rounded-lg p-6 border border-gray-200 dark:border-gray-700">
                 <div className="flex items-center justify-between mb-5">
@@ -301,7 +318,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
                   {/* Subject Name */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Subject Name <span className="text-red-500">*</span>
+                      Course Name <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -324,7 +341,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
                       value={formData.description}
                       onChange={handleChange}
                       rows="3"
-                      placeholder="Brief description of the subject..."
+                      placeholder="Brief description of the course..."
                       className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-all resize-none text-sm"
                     />
                   </div>
@@ -332,7 +349,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
                   {/* Subject Type */}
                   <div>
                     <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Subject Type <span className="text-red-500">*</span>
+                      Course Type <span className="text-red-500">*</span>
                     </label>
                     <div className="grid grid-cols-3 gap-2">
                       {SUBJECT_TYPES.map(type => (
@@ -350,6 +367,32 @@ const SubjectModal = ({ mode, subject, onClose }) => {
                         </button>
                       ))}
                     </div>
+                  </div>
+
+                  {/* Curriculum Category */}
+                  <div>
+                    <label htmlFor="course-category" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Curriculum Category
+                    </label>
+                    <select
+                      id="course-category"
+                      name="category"
+                      value={formData.category}
+                      onChange={handleChange}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                    >
+                      <option value="">— None —</option>
+                      {/* keep an unknown saved value selectable */}
+                      {formData.category && !categoryOptions.includes(formData.category) && (
+                        <option value={formData.category}>{formData.category}</option>
+                      )}
+                      {categoryOptions.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Used to filter courses (e.g. GEC, GEE, CC, PC, OJT). Options come from {formData.program}&apos;s curriculum.
+                    </p>
                   </div>
 
                   {/* Active Status */}
@@ -462,7 +505,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
             </button>
             <button
               type="submit"
-              form="subject-form"
+              form="course-form"
               disabled={loading}
               className="flex-1 flex items-center justify-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
@@ -474,7 +517,7 @@ const SubjectModal = ({ mode, subject, onClose }) => {
               ) : (
                 <>
                   <CheckSquare className="w-4 h-4" />
-                  <span>{mode === 'create' ? 'Create Subject' : 'Update Subject'}</span>
+                  <span>{mode === 'create' ? 'Create Course' : 'Update Course'}</span>
                 </>
               )}
             </button>

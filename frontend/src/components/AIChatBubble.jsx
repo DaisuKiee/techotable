@@ -42,7 +42,7 @@ const greeting = (name, role) => ({
   id: 'greeting',
   role: 'assistant',
   content: STAFF.includes(role) || !role
-    ? `Hi${name ? ` ${name}` : ''}! I'm **B-LO**, your scheduling assistant. Ask me about schedules, faculty, rooms or subjects - or pick a question below.`
+    ? `Hi${name ? ` ${name}` : ''}! I'm **B-LO**, your scheduling assistant. Ask me about schedules, faculty, rooms or courses - or pick a question below.`
     : `Hi${name ? ` ${name}` : ''}! I'm **B-LO**, your guide to the CoTE Timetabling System. Ask me what the system is for or how to do something in it.`,
   timestamp: Date.now(),
   greeting: true,

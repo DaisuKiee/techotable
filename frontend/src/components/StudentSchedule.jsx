@@ -448,7 +448,7 @@ const StudentSchedule = () => {
         <p className="text-gray-500 dark:text-gray-400 max-w-md mb-6">
           {!enrolled
             ? profile?.studentType === 'irregular'
-              ? 'Join a subject using a class code from your instructor, then your timetable will appear here.'
+              ? 'Join a course using a class code from your instructor, then your timetable will appear here.'
               : 'Join your section using the enrollment code from your program manager, then your timetable will appear here.'
             : classes.length === 0
               // Joined, but the section's schedule for this semester hasn't
@@ -462,7 +462,7 @@ const StudentSchedule = () => {
             className="inline-flex items-center gap-2 px-5 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold transition-colors"
           >
             <UserPlus className="w-5 h-5" />
-            {profile?.studentType === 'irregular' ? 'Join a Subject' : 'Join My Section'}
+            {profile?.studentType === 'irregular' ? 'Join a Course' : 'Join My Section'}
           </button>
         )}
       </div>
@@ -578,7 +578,7 @@ const StudentSchedule = () => {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search subject, instructor or room..."
+              placeholder="Search course, instructor or room..."
               className="w-full pl-9 pr-9 py-2 border border-gray-300 dark:border-gray-600 rounded-lg text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
             {query && (

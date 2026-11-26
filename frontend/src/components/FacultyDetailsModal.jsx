@@ -415,7 +415,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
             <>
               <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 <StatCard icon={TrendingUp} tone="blue" value={currentLoad} unit={`of ${maxLoad} hrs / week`} label="Load" />
-                <StatCard icon={BookOpen} tone="purple" value={subjectExperience.length} unit="different subjects taught" label="Subjects" />
+                <StatCard icon={BookOpen} tone="purple" value={subjectExperience.length} unit="different courses taught" label="Courses" />
                 <StatCard
                   icon={Star}
                   tone="blue"
@@ -682,7 +682,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
                   {/* Summary chips */}
                   <div className="flex flex-wrap gap-2 text-xs font-semibold">
                     <span className="px-3 py-1 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
-                      {subjectExperience.length} subjects · {totalSemesters} semesters taught
+                      {subjectExperience.length} courses · {totalSemesters} semesters taught
                     </span>
                     <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
                       {activeRecently} taught recently
@@ -705,7 +705,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
                           setQuery(e.target.value);
                           setShowAll(true);
                         }}
-                        placeholder="Search subject, code or program…"
+                        placeholder="Search course, code or program…"
                         className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                     </div>
@@ -713,7 +713,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
                       value={sortBy}
                       onChange={(e) => setSortBy(e.target.value)}
                       className="px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                      aria-label="Sort subjects"
+                      aria-label="Sort courses"
                     >
                       {SORTS.map((s) => (
                         <option key={s.id} value={s.id}>{s.label}</option>
@@ -739,7 +739,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
 
                   {/* Subject cards */}
                   {filteredSubjects.length === 0 ? (
-                    <p className="text-center text-sm text-gray-500 py-8">No subjects match your filters.</p>
+                    <p className="text-center text-sm text-gray-500 py-8">No courses match your filters.</p>
                   ) : (
                     <div className="space-y-3">
                       {visibleSubjects.map((s, index) => {
@@ -824,7 +824,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
                                   </div>
                                 ) : null}
                                 {s.selfRating ? (
-                                  <span className="inline-flex items-center gap-1 rounded-md bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" title="The teacher's own rating of how well they teach this subject">
+                                  <span className="inline-flex items-center gap-1 rounded-md bg-orange-50 px-2 py-0.5 text-xs font-semibold text-orange-800 dark:bg-orange-900/30 dark:text-orange-300" title="The teacher's own rating of how well they teach this course">
                                     <Star className="h-3.5 w-3.5 fill-orange-400 text-orange-400" />
                                     Self-rated {s.selfRating}/5
                                   </span>
@@ -883,7 +883,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
                       {showAll ? (
                         <>Show less <ChevronUp className="w-4 h-4" /></>
                       ) : (
-                        <>Show all {filteredSubjects.length} subjects <ChevronDown className="w-4 h-4" /></>
+                        <>Show all {filteredSubjects.length} courses <ChevronDown className="w-4 h-4" /></>
                       )}
                     </button>
                   )}
@@ -950,7 +950,7 @@ const FacultyDetailsModal = ({ faculty: listFaculty, onClose, onEdit }) => {
                       <li key={c._id} className="flex flex-col gap-1 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:gap-4">
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-gray-900 dark:text-white">
-                            {c.subject?.subjectCode || 'Subject'}
+                            {c.subject?.subjectCode || 'Course'}
                             {c.subject?.subjectName && <span className="font-normal text-gray-600 dark:text-gray-400"> · {c.subject.subjectName}</span>}
                           </p>
                           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">

@@ -92,7 +92,7 @@ const MyClassesEnrollment = () => {
         <div>
           <h2 className="text-xl font-bold text-gray-900 dark:text-white">My Classes</h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Enroll in subjects using class codes
+            Enroll in courses using class codes
           </p>
         </div>
         <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 text-blue-700 rounded-lg text-sm font-medium dark:bg-blue-900/20 dark:text-blue-400">
@@ -149,7 +149,7 @@ const MyClassesEnrollment = () => {
             <BookOpen className="mx-auto mb-4 text-gray-400" size={48} />
             <p className="text-gray-600 font-medium mb-2 dark:text-gray-300">No Classes Yet</p>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              Enter a class code above to enroll in your first subject
+              Enter a class code above to enroll in your first course
             </p>
           </div>
         ) : (
@@ -166,7 +166,7 @@ const MyClassesEnrollment = () => {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2">
                       <h3 className="font-semibold text-gray-900 dark:text-white">
-                        {classSpace.subject?.subjectName || 'Unknown Subject'}
+                        {classSpace.subject?.subjectName || 'Unknown Course'}
                       </h3>
                       {isIrregular && (
                         <span className="px-2 py-0.5 bg-orange-100 text-orange-700 text-xs font-medium rounded dark:bg-orange-900/20 dark:text-orange-400">
@@ -263,7 +263,7 @@ const MyClassesEnrollment = () => {
         confirmButtonText="Drop Class"
         cancelButtonText="Cancel"
         type="danger"
-        placeholder="Type the subject name to confirm"
+        placeholder="Type the course name to confirm"
       />
     </div>
   );

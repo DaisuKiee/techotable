@@ -36,6 +36,21 @@ const SubjectSchema = new mongoose.Schema({
     default: 0,
     min: 0
   },
+  // How the course is delivered. Chosen in the course form; kept for reference
+  // and reporting (scheduling itself works off lecture/lab hours).
+  type: {
+    type: String,
+    enum: ['Lecture', 'Laboratory', 'Both'],
+    default: 'Lecture'
+  },
+  // Curriculum category used to filter courses (GEC, GEE, CC, PC, OJT, P Elec,
+  // AP, PATHFit, NSTP…). Free text because the set differs by program; the UI
+  // offers each program's own categories. Empty = not categorised yet.
+  category: {
+    type: String,
+    trim: true,
+    default: ''
+  },
   program: {
     type: String,
     required: [true, 'Program is required'],

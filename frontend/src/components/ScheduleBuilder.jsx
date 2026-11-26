@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { facultyAPI, scheduleAPI, subjectAPI, roomAPI } from '../services/api';
 import toast from 'react-hot-toast';
 import {
@@ -146,11 +147,16 @@ const ScheduleBuilder = ({
   fill = false,
 }) => {
   const confirm = useConfirm();
+  const navigate = useNavigate();
   const [subjects, setSubjects] = useState([]);
   const [faculty, setFaculty] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  // Conflicts from the last failed Save All, each tied to the pending card that
+  // caused it (by tempId). Shown in the grid and a panel instead of a toast, so
+  // the user can see exactly which class clashed and why.
+  const [saveErrors, setSaveErrors] = useState([]);
   // A flat list of the saved schedules in view. Everything positional is derived
   // from it by the `occupancy` memo below.
   //
@@ -392,7 +398,7 @@ const ScheduleBuilder = ({
     if (existingOnDay) {
       return {
         ok: false,
-        reason: `${subjectKey?.code || 'This subject'} is already on ${day} (${existingOnDay}). A subject can meet only once a day — place the next session on another day.`,
+        reason: `${subjectKey?.code || 'This course'} is already on ${day} (${existingOnDay}). A course can meet only once a day — place the next session on another day.`,
       };
     }
 
@@ -742,16 +748,13 @@ const ScheduleBuilder = ({
     // Mark the payload so a cell can tell a subject drag from a card move
     e.dataTransfer.setData('kind', 'subject');
 
-    // Suggest the subject's remaining hours, but ONLY while the manager hasn't
-    // set a duration themselves. Doing this unconditionally meant picking "1h"
-    // was silently overwritten the moment a drag started.
-    const required =
-      (subject.lectureHours || 0) + (subject.labHours || 0) || subject.units || 1;
-    const placed = scheduledHoursBySubject.get(String(subject._id)) || 0;
-    const remaining = Math.max(1, required - placed);
-    const hours = durationTouchedRef.current ? selectedHours : Math.min(remaining, 3);
+    // Default each drop to 1 hour (the shortest block). The manager can bump it
+    // to 2h/3h, which then sticks until they release back to auto. Previously it
+    // auto-suggested the subject's whole remaining hours, which surprised people
+    // by defaulting to 2h/3h.
+    const hours = durationTouchedRef.current ? selectedHours : 1;
 
-    if (!durationTouchedRef.current) setSelectedHours(hours);
+    if (!durationTouchedRef.current) setSelectedHours(1);
 
     setDrag({
       kind: 'subject',
@@ -785,7 +788,7 @@ const ScheduleBuilder = ({
    * @param {object} ps    the pending card
    * @param {number} delta +1 or -1 hours
    */
-  const changeDuration = useCallback((ps, delta) => {
+  const changeDuration = (ps, delta) => {
     const slot = ps.timeSlots?.[0];
     if (!slot) return;
 
@@ -793,6 +796,20 @@ const ScheduleBuilder = ({
     const target = current + delta;
 
     if (target < 1) return;
+
+    // Don't let extending push the course past its weekly hours. `scheduledHours
+    // BySubject` already counts this card, so the new total is simply +delta.
+    if (delta > 0) {
+      const sd = ps.subjectData || {};
+      const required = (Number(sd.lectureHours) || 0) + (Number(sd.labHours) || 0) || Number(sd.units) || 0;
+      const placed = scheduledHoursBySubject.get(String(ps.subject)) || 0;
+      if (required > 0 && placed + delta > required) {
+        // Shared id: spamming the + button replaces this toast instead of
+        // stacking a new one each press.
+        toast.error(`${sd.subjectCode || 'This course'} needs ${required}h a week and already has ${placed}h placed — can’t add more.`, { id: 'course-hours-limit' });
+        return;
+      }
+    }
 
     const slotIndex = TIME_SLOTS.findIndex(t => t.time.split('-')[0] === slot.startTime);
     if (slotIndex === -1) return;
@@ -811,7 +828,7 @@ const ScheduleBuilder = ({
     );
     setPendingSchedules(next);
     pushHistory(next);
-  }, [pendingSchedules, resolveRange, TIME_SLOTS]);
+  };
 
   const handleDragOver = (e) => {
     e.preventDefault();
@@ -909,6 +926,24 @@ const ScheduleBuilder = ({
       return;
     }
     const { startTime, endTime } = range;
+
+    // Keep the course within its weekly hours: a block that would push the
+    // subject's placed total past lecture+lab hours is refused, so you can't
+    // over-allocate (e.g. two 3h blocks on a 5h course).
+    const reqHrs = (Number(draggedSubject.lectureHours) || 0) + (Number(draggedSubject.labHours) || 0) || Number(draggedSubject.units) || 0;
+    if (reqHrs > 0) {
+      const placed = scheduledHoursBySubject.get(String(draggedSubject._id)) || 0;
+      if (placed + selectedHours > reqHrs) {
+        const left = Math.max(0, reqHrs - placed);
+        toast.error(
+          `${draggedSubject.subjectCode} needs ${reqHrs}h a week${placed ? ` and already has ${placed}h placed` : ''}` +
+          (left > 0 ? ` — only ${left}h left, so a ${selectedHours}h block won’t fit.` : ' — it’s already fully placed.'),
+          { id: 'course-hours-limit' }
+        );
+        return;
+      }
+    }
+
     const assignedFacultyId = subjectFaculty[String(draggedSubject._id)] || null;
 
     // Enforce the cross-section instructor conflict that the grid only
@@ -1019,6 +1054,69 @@ const ScheduleBuilder = ({
   };
 
   // ── Save ───────────────────────────────────────────────────────────────────
+  // Fast lookup: which pending card (tempId) has a save conflict, and its reason.
+  const saveErrorByTemp = useMemo(
+    () => Object.fromEntries(saveErrors.map((e) => [String(e.tempId), e])),
+    [saveErrors]
+  );
+  // Any edit to the pending layout (move, resize, add, remove) may have resolved
+  // a conflict, so the previous save errors no longer describe the grid — drop
+  // them. A failed save does not touch pendingSchedules, so its errors survive.
+  useEffect(() => { setSaveErrors([]); }, [pendingSchedules]);
+
+  // ── Leave guard ────────────────────────────────────────────────────────────
+  // Unsaved cards are easy to lose by refreshing, closing the tab, or clicking
+  // away to another page (Rooms, Faculty…). Warn before a refresh/close with the
+  // browser's native dialog, and before an in-app link navigation with our own
+  // confirm — unless nothing is pending.
+  const unsavedRef = useRef({ has: false, count: 0 });
+  useEffect(() => {
+    unsavedRef.current = { has: pendingSchedules.length > 0, count: pendingSchedules.length };
+  }, [pendingSchedules]);
+
+  useEffect(() => {
+    const onBeforeUnload = (e) => {
+      if (!unsavedRef.current.has) return undefined;
+      e.preventDefault();
+      e.returnValue = ''; // Chrome shows its native "Leave site?" only if this is set
+      return '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, []);
+
+  useEffect(() => {
+    // Catch clicks on in-app links (the sidebar, the "Schedules" back link…)
+    // in the capture phase and stop React Router before it navigates, so we can
+    // ask first and only leave if they confirm.
+    const onCapture = (e) => {
+      if (!unsavedRef.current.has) return;
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = e.target.closest && e.target.closest('a[href]');
+      if (!a || a.target === '_blank') return;
+      const href = a.getAttribute('href');
+      if (!href || !href.startsWith('/')) return; // internal SPA routes only
+      if (href === window.location.pathname + window.location.search) return; // same page
+      e.preventDefault();
+      e.stopPropagation();
+      const count = unsavedRef.current.count;
+      confirm({
+        title: 'Leave the schedule builder?',
+        message: `You have ${count} unsaved card${count === 1 ? '' : 's'}. They’ll be lost if you leave the builder without saving.`,
+        confirmText: 'Leave without saving',
+        cancelText: 'Stay here',
+        type: 'danger',
+      }).then((ok) => {
+        if (ok) {
+          unsavedRef.current.has = false; // don't re-prompt on the navigation we're about to do
+          navigate(href);
+        }
+      });
+    };
+    document.addEventListener('click', onCapture, true);
+    return () => document.removeEventListener('click', onCapture, true);
+  }, [confirm, navigate]);
+
   const handleSaveAll = async () => {
     if (!pendingSchedules.length) return;
     const invalid = pendingSchedules.filter(s => !s.faculty || !s.room);
@@ -1052,6 +1150,7 @@ const ScheduleBuilder = ({
       );
 
       toast.success(res.data.message || `Saved ${pendingSchedules.length} schedule(s)`);
+      setSaveErrors([]);
       setPendingSchedules([]);
       setHistory([]);
       setHistoryIndex(-1);
@@ -1060,15 +1159,25 @@ const ScheduleBuilder = ({
       onAssignmentChange?.();
     } catch (err) {
       const data = err.response?.data;
-      // Report the specific rows that blocked the save. Nothing was written, so
+      // Pin each conflict to the pending card it came from (by its request
+      // index), so the grid can flag that exact class and a panel can explain
+      // what clashed — far clearer than a one-off toast. Nothing was written, so
       // the pending list is deliberately left intact for the user to fix.
       if (data?.errors?.length) {
-        const first = data.errors.slice(0, 3)
-          .map(e => `${e.subject}: ${e.error}`)
-          .join('\n');
-        const more = data.errors.length > 3 ? `\n+${data.errors.length - 3} more` : '';
-        toast.error(`${data.message}\n\n${first}${more}`, { duration: 8000 });
+        const mapped = data.errors.map((e) => {
+          const card = typeof e.index === 'number' ? pendingSchedules[e.index] : null;
+          const slot = card?.timeSlots?.[0];
+          return {
+            tempId: card?.tempId ?? null,
+            code: card?.subjectData?.subjectCode || e.subject || 'Class',
+            when: slot ? `${slot.day} ${slot.startTime}–${slot.endTime}` : '',
+            error: e.error || 'Schedule conflict',
+          };
+        });
+        setSaveErrors(mapped);
+        toast.error(`${data.errors.length} class${data.errors.length === 1 ? '' : 'es'} couldn’t be saved — see the details on the grid`);
       } else {
+        setSaveErrors([]);
         toast.error(data?.message || 'Failed to save schedules');
       }
     } finally {
@@ -1203,6 +1312,27 @@ const ScheduleBuilder = ({
     if ([sh, sm, eh, em].some(Number.isNaN)) return 1;
     return Math.max(1, Math.ceil(((eh * 60 + em) - (sh * 60 + sm)) / 60));
   };
+
+  // Hours each teacher already carries from UNSAVED cards on the grid, keyed by
+  // faculty id. Passed to the faculty picker so its load is live — a draft that
+  // uses a teacher raises their hours there before it is ever saved.
+  const pendingHoursByFaculty = useMemo(() => {
+    const hoursOf = (s) => {
+      if (!s) return 0;
+      const [sh, sm] = String(s.startTime).split(':').map(Number);
+      const [eh, em] = String(s.endTime).split(':').map(Number);
+      if ([sh, sm, eh, em].some(Number.isNaN)) return 1;
+      return Math.max(1, Math.ceil(((eh * 60 + em) - (sh * 60 + sm)) / 60));
+    };
+    const m = {};
+    for (const ps of pendingSchedules) {
+      const fid = typeof ps.faculty === 'object' ? ps.faculty?._id : ps.faculty;
+      if (!fid) continue;
+      const total = (ps.timeSlots || []).reduce((n, s) => n + hoursOf(s), 0);
+      m[String(fid)] = (m[String(fid)] || 0) + total;
+    }
+    return m;
+  }, [pendingSchedules]);
 
   const pendingCount = pendingSchedules.length;
   const readyCount = useMemo(
@@ -1378,7 +1508,7 @@ const ScheduleBuilder = ({
   /** Add one suggested class as unsaved cards (one per meeting). */
   const addSuggestion = (suggestion, facultyId) => {
     const subject = subjects.find(x => String(x._id) === String(suggestion.subject));
-    if (!subject) { toast.error('That subject isn’t in this section’s list'); return 0; }
+    if (!subject) { toast.error('That course isn’t in this section’s list'); return 0; }
 
     const cards = [];
     const skipped = [];
@@ -1464,10 +1594,10 @@ const ScheduleBuilder = ({
                       ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200'
                       : 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200'
                   }`}
-                  title="Subjects with all their weekly hours placed (saved or pending)"
+                  title="Courses with all their weekly hours placed (saved or pending)"
                 >
                   {progress.done === progress.total && <CheckCircle className="h-3.5 w-3.5" />}
-                  {progress.done}/{progress.total} subjects placed
+                  {progress.done}/{progress.total} courses placed
                   {progress.left > 0 && <span className="font-normal opacity-80">· {progress.left} h to go</span>}
                 </span>
               )}
@@ -1486,7 +1616,7 @@ const ScheduleBuilder = ({
             <ol className={`${fullscreen ? 'hidden' : 'flex'} items-center gap-3 mt-1 text-xs text-gray-500 dark:text-gray-400 flex-wrap`}>
               <li className="flex items-center gap-1">
                 <span className="w-4 h-4 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-[10px] font-bold flex items-center justify-center">1</span>
-                Assign a faculty to a subject
+                Assign a faculty to a course
               </li>
               <li className="flex items-center gap-1">
                 <span className="w-4 h-4 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-[10px] font-bold flex items-center justify-center">2</span>
@@ -1536,7 +1666,7 @@ const ScheduleBuilder = ({
                 <button
                   type="button"
                   onClick={releaseDuration}
-                  title="Go back to suggesting each subject's remaining hours"
+                  title="Reset to a 1-hour default on each drop"
                   className="text-[10px] text-blue-600 dark:text-blue-400 underline whitespace-nowrap"
                 >
                   locked to {selectedHours}h
@@ -1638,6 +1768,53 @@ const ScheduleBuilder = ({
         </div>
       </div>
 
+      {/* Save conflicts: what the scheduler refused and why. Stays put (not a
+          toast) so the user can read it while fixing the flagged cards. */}
+      {saveErrors.length > 0 && (
+        <div className="mb-3 overflow-hidden rounded-xl border border-red-300 bg-red-50 dark:border-red-700/70 dark:bg-red-900/20">
+          <div className="flex items-center gap-2 border-b border-red-200 px-4 py-2.5 dark:border-red-800/60">
+            <AlertCircle className="h-4 w-4 flex-shrink-0 text-red-600 dark:text-red-400" />
+            <span className="text-sm font-bold text-red-800 dark:text-red-200">
+              {saveErrors.length} class{saveErrors.length === 1 ? '' : 'es'} couldn’t be saved — nothing was written
+            </span>
+            <button
+              type="button"
+              onClick={() => setSaveErrors([])}
+              className="ml-auto rounded p-1 text-red-500 hover:bg-red-100 hover:text-red-700 dark:hover:bg-red-800/40"
+              title="Dismiss"
+              aria-label="Dismiss conflicts"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <ul className="divide-y divide-red-100 dark:divide-red-800/50">
+            {saveErrors.map((e, i) => {
+              const card = e.tempId != null ? pendingSchedules.find((p) => String(p.tempId) === String(e.tempId)) : null;
+              return (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => card && setEditingSchedule(card)}
+                    disabled={!card}
+                    className="flex w-full items-start gap-2.5 px-4 py-2 text-left text-sm hover:bg-red-100/60 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-red-800/20"
+                  >
+                    <span className="mt-0.5 flex-shrink-0 rounded bg-red-200 px-1.5 py-0.5 text-[11px] font-bold text-red-800 dark:bg-red-800/50 dark:text-red-100">{e.code}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="text-red-900 dark:text-red-100">{e.error}</span>
+                      {e.when && <span className="ml-1 text-xs text-red-600/80 dark:text-red-300/70">· {e.when}</span>}
+                    </span>
+                    {card && <span className="flex-shrink-0 text-xs font-medium text-red-600 dark:text-red-300">Fix →</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="border-t border-red-200 px-4 py-2 text-xs text-red-600/90 dark:border-red-800/60 dark:text-red-300/80">
+            Move a flagged class to a free slot, or change its room/teacher, then Save All again.
+          </p>
+        </div>
+      )}
+
       {/* ── Main layout ── */}
       <div className={fullscreen ? 'flex min-h-0 flex-1 items-stretch gap-3' : 'flex gap-4 items-start'}>
 
@@ -1646,11 +1823,11 @@ const ScheduleBuilder = ({
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            title="Show subjects"
+            title="Show courses"
             className="flex w-10 flex-shrink-0 flex-col items-center gap-2 rounded-2xl border border-gray-200 bg-white py-3 text-gray-600 shadow-sm hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
           >
             <PanelLeftOpen className="h-4 w-4" />
-            <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">Subjects</span>
+            <span className="text-[10px] font-semibold [writing-mode:vertical-rl]">Courses</span>
           </button>
         )}
 
@@ -1670,9 +1847,9 @@ const ScheduleBuilder = ({
               <div className="flex items-center gap-2 mb-3">
                 <BookOpen className="w-4 h-4 text-blue-600" />
                 <span className="font-semibold text-gray-900 dark:text-white text-sm">
-                  Subjects ({filteredSubjects.length})
+                  Courses ({filteredSubjects.length})
                 </span>
-                <label className="ml-auto flex cursor-pointer items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400" title="Hide subjects whose hours are all placed">
+                <label className="ml-auto flex cursor-pointer items-center gap-1 text-[10px] text-gray-500 dark:text-gray-400" title="Hide courses whose hours are all placed">
                   <input type="checkbox" checked={hideDone} onChange={e => setHideDone(e.target.checked)} className="h-3 w-3 rounded border-gray-300" />
                   Hide done
                 </label>
@@ -1680,7 +1857,7 @@ const ScheduleBuilder = ({
                   <button
                     type="button"
                     onClick={() => setSidebarOpen(false)}
-                    title="Hide subjects for a wider grid"
+                    title="Hide courses for a wider grid"
                     className="rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-700 dark:hover:text-gray-200"
                   >
                     <PanelLeftClose className="h-4 w-4" />
@@ -1691,7 +1868,7 @@ const ScheduleBuilder = ({
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-gray-400" />
                 <input
                   type="text"
-                  placeholder="Search subjects..."
+                  placeholder="Search courses..."
                   value={subjectSearch}
                   onChange={e => setSubjectSearch(e.target.value)}
                   className="w-full pl-8 pr-3 py-1.5 text-xs border border-gray-200 dark:border-gray-600 rounded-lg dark:bg-gray-700 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1703,7 +1880,7 @@ const ScheduleBuilder = ({
               {filteredSubjects.length === 0 ? (
                 <div className="text-center py-8">
                   <BookOpen className="w-8 h-8 text-gray-300 mx-auto mb-2" />
-                  <p className="text-xs text-gray-500">No subjects found</p>
+                  <p className="text-xs text-gray-500">No courses found</p>
                   {!filters.program && <p className="text-xs text-gray-400 mt-1">Select a program first</p>}
                 </div>
               ) : filteredSubjects.map(subject => {
@@ -2039,17 +2216,19 @@ const ScheduleBuilder = ({
                                     // carried by the coloured ring and the
                                     // status dot rather than a different shape.
                                     className={`relative flex-1 min-h-0 flex flex-col overflow-hidden rounded-md border-l-[3px] px-1.5 py-1 ${color.tile} ${color.edge} cursor-grab active:cursor-grabbing transition-all hover:brightness-95 hover:shadow-sm group ring-1 ${
-                                      isReady ? 'ring-emerald-500/70' : 'ring-orange-500/70'
+                                      saveErrorByTemp[String(ps.tempId)] ? 'ring-2 ring-red-500' : isReady ? 'ring-emerald-500/70' : 'ring-orange-500/70'
                                     } ${
                                       drag?.kind === 'pending' && String(drag.id) === String(ps.tempId) ? 'opacity-40' : ''
                                     }`}
-                                    title={`${code} · ${isReady ? 'ready to save' : 'needs faculty or room'} · ${hours}h ${ps.timeSlots[0]?.startTime}–${ps.timeSlots[0]?.endTime} — click to edit`}
+                                    title={saveErrorByTemp[String(ps.tempId)]
+                                      ? `${code} — couldn’t be saved: ${saveErrorByTemp[String(ps.tempId)].error}`
+                                      : `${code} · ${isReady ? 'ready to save' : 'needs faculty or room'} · ${hours}h ${ps.timeSlots[0]?.startTime}–${ps.timeSlots[0]?.endTime} — click to edit`}
                                   >
                                     <div className="flex items-start gap-1">
                                       <span
                                         aria-hidden="true"
                                         className={`mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-                                          isReady ? 'bg-emerald-500' : 'bg-orange-500'
+                                          saveErrorByTemp[String(ps.tempId)] ? 'bg-red-500' : isReady ? 'bg-emerald-500' : 'bg-orange-500'
                                         }`}
                                       />
                                       <p className={`${color.ink} flex-1 text-[11px] font-bold leading-tight truncate`}>
@@ -2284,8 +2463,9 @@ const ScheduleBuilder = ({
                   subjectId={pickerSubject._id}
                   subjectCode={code}
                   subjectName={pickerSubject.subjectName}
-                  hint="Ranked by fit for this subject"
+                  hint="Ranked by fit for this course"
                   requiredWarning={false}
+                  pendingHoursByFaculty={pendingHoursByFaculty}
                 />
               </div>
 

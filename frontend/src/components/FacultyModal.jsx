@@ -181,7 +181,7 @@ const FacultyModal = ({ mode, faculty, onClose }) => {
     // officers can't edit the field, so they aren't held to it.
     if (!credentialsLocked && !formData.specializations.some((s) => s.trim() !== '')) {
       setSpecError(true);
-      toast.error('Subject expertise is required — add at least one specialization.');
+      toast.error('Course expertise is required — add at least one specialization.');
       document.getElementById('faculty-specializations')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -497,7 +497,7 @@ const FacultyModal = ({ mode, faculty, onClose }) => {
                 {/* Specializations (Subject Expertise) */}
                 <div id="faculty-specializations">
                   <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Subject Expertise {!credentialsLocked && <span className="text-red-500">*</span>}
+                    Course Expertise {!credentialsLocked && <span className="text-red-500">*</span>}
                     <span className="ml-1 font-normal text-xs text-gray-500 dark:text-gray-400">
                       {credentialsLocked ? '— view only, managed by the administrator' : '— add at least one'}
                     </span>
@@ -539,7 +539,7 @@ const FacultyModal = ({ mode, faculty, onClose }) => {
 
                   {specError && (
                     <p className="mt-2 text-sm font-medium text-red-600 dark:text-red-400">
-                      Subject expertise is required — add at least one specialization.
+                      Course expertise is required — add at least one specialization.
                     </p>
                   )}
 

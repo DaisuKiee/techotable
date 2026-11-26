@@ -65,7 +65,7 @@ export const DOCS = [
         type: 'note',
         tone: 'info',
         text:
-          'Scheduling staff send invite links rather than creating faculty accounts by hand. A teacher who signs up through an invite fills in their own degrees and subject expertise.',
+          'Scheduling staff send invite links rather than creating faculty accounts by hand. A teacher who signs up through an invite fills in their own degrees and course expertise.',
       },
     ],
   },
@@ -107,7 +107,7 @@ export const DOCS = [
           'A section, a teacher and a room are each in one place at a time.',
           'Teaching load stays within each teacher’s cap for the term.',
           'Every teacher keeps a preparation gap between classes — one hour by default.',
-          'A subject meets at most once a day.',
+          'A course meets at most once a day.',
           'A section with a home room takes every class there; laboratory classes otherwise need a laboratory room.',
           'Classes already saved for a section are never generated a second time.',
         ],
@@ -138,7 +138,7 @@ export const DOCS = [
       {
         type: 'p',
         text:
-          'The builder is a weekly grid for one section. Drag a subject onto a slot and it is placed; the grid refuses slots that would clash, and tells you which rule stands in the way.',
+          'The builder is a weekly grid for one section. Drag a course onto a slot and it is placed; the grid refuses slots that would clash, and tells you which rule stands in the way.',
       },
       {
         type: 'list',
@@ -190,12 +190,12 @@ export const DOCS = [
       {
         type: 'p',
         text:
-          'Each teacher has a teaching cap for the term, the subjects they have taught before, and the subject expertise recorded on their profile. The system ranks candidates for a subject by how recently and how often they have taught it, and by whether it matches their expertise.',
+          'Each teacher has a teaching cap for the term, the courses they have taught before, and the course expertise recorded on their profile. The system ranks candidates for a course by how recently and how often they have taught it, and by whether it matches their expertise.',
       },
       {
         type: 'p',
         text:
-          'When nobody in a program can take a subject, a teacher from another department can be approved for that specific subject. They are then offered only for it, their load still counts across every program, and they appear in the borrowing program’s faculty list marked "Cross Referenced".',
+          'When nobody in a program can take a course, a teacher from another department can be approved for that specific course. They are then offered only for it, their load still counts across every program, and they appear in the borrowing program’s faculty list marked "Cross Referenced".',
       },
       {
         type: 'note',
@@ -233,7 +233,7 @@ export const DOCS = [
       {
         type: 'p',
         text:
-          'Students, faculty and subjects can be brought in from a spreadsheet rather than typed in one at a time. Download the template first — it has the columns in the order the importer expects — and it will tell you which rows it could not read before anything is saved.',
+          'Students, faculty and courses can be brought in from a spreadsheet rather than typed in one at a time. Download the template first — it has the columns in the order the importer expects — and it will tell you which rows it could not read before anything is saved.',
       },
       {
         type: 'p',
@@ -277,7 +277,7 @@ export const DOCS = [
       {
         type: 'p',
         text:
-          '**The generator says it cannot build a timetable.** Something makes it impossible rather than merely hard — usually too little teaching capacity for the subjects, a section with no room large enough, or laboratory hours with no laboratory room free. The message names the constraint it could not satisfy.',
+          '**The generator says it cannot build a timetable.** Something makes it impossible rather than merely hard — usually too little teaching capacity for the courses, a section with no room large enough, or laboratory hours with no laboratory room free. The message names the constraint it could not satisfy.',
       },
       {
         type: 'p',

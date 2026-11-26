@@ -232,7 +232,7 @@ const RoomModal = ({ mode, room, rooms = [], suggestedCode = '', onClose }) => {
           </div>
         </Card>
 
-        <Card icon={Users} title="Type and capacity" hint="A section with a home room has all its classes there. For sections without one, the generator puts lab subjects in lab rooms and each class in the smallest room that seats it.">
+        <Card icon={Users} title="Type and capacity" hint="A section with a home room has all its classes there. For sections without one, the generator puts lab courses in lab rooms and each class in the smallest room that seats it.">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Room type">
             {ROOM_TYPES.map((type) => {
               const meta = typeMeta(type);

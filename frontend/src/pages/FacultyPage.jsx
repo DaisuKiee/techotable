@@ -638,7 +638,7 @@ const FacultyCard = ({ member, canManage, canEdit, onView, onEdit, onDelete, onR
 
         {subjects.length > 0 && (
           <div className="mb-3">
-            <SectionLabel icon={TrendingUp}>Subject Expertise</SectionLabel>
+            <SectionLabel icon={TrendingUp}>Course Expertise</SectionLabel>
             <div className="space-y-1.5">
               {subjects.map((s) => (
                 <div key={s.key} className="flex items-start justify-between gap-2">
@@ -1033,33 +1033,32 @@ const FacultyPage = () => {
     setShowDetailsModal(true);
   };
 
-  // The API deactivates (profile and login) rather than deleting, so the
-  // dialog says so - it used to promise "cannot be undone" - and warns about
-  // classes that will be left with an inactive teacher.
+  // Deleting a faculty member now removes them (profile and login) for good and
+  // takes their assigned classes with them, so the dialog says so plainly.
   const handleDelete = (member) => {
     const classes = member.assignedClasses || 0;
     setConfirmDialog({
       isOpen: true,
-      title: 'Deactivate Faculty Member',
-      confirmText: 'Deactivate',
-      type: 'warning',
+      title: 'Delete Faculty Member',
+      confirmText: 'Delete',
+      type: 'danger',
       footnote: null,
       message: classes > 0
-        ? `They will no longer be able to log in. ${classes} class${classes === 1 ? ' is' : 'es are'} still assigned to them and will need a new teacher. You can reactivate them later from the Inactive list.`
-        : 'They will no longer be able to log in. You can reactivate them later from the Inactive list.',
+        ? `This permanently deletes them and their login. ${classes} class${classes === 1 ? ' is' : 'es are'} assigned to them and will also be removed. This cannot be undone.`
+        : 'This permanently deletes them and their login. This cannot be undone.',
       itemName: displayName(member),
       onConfirm: async () => {
         try {
           const { data } = await facultyAPI.delete(member._id);
-          toast.success(data?.message || 'Faculty member deactivated', { duration: classes > 0 ? 6000 : 3000 });
+          toast.success(data?.message || 'Faculty member deleted', { duration: classes > 0 ? 6000 : 3000 });
           reloadFaculty();
         } catch (err) {
           console.error('Delete error:', err);
           toast.error(
             err.response?.data?.message ||
               (err.response?.status === 403
-                ? 'You do not have permission to deactivate this faculty member'
-                : 'Failed to deactivate faculty member')
+                ? 'You do not have permission to delete this faculty member'
+                : 'Failed to delete faculty member')
           );
         } finally {
           closeConfirmDialog();

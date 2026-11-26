@@ -110,7 +110,7 @@ const AnalyticsPage = () => {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
             <StatCard loading icon={Users} label="Students" tone="blue" />
             <StatCard loading icon={Users} label="Faculty" tone="emerald" />
-            <StatCard loading icon={BookOpen} label="Subjects" tone="purple" />
+            <StatCard loading icon={BookOpen} label="Courses" tone="purple" />
             <StatCard loading icon={Calendar} label="Schedules" tone="blue" />
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
@@ -152,7 +152,7 @@ const AnalyticsPage = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-6">
         <StatCard icon={Users} label="Students" value={(stats.students.total || 0).toLocaleString()} hint="student records" tone="blue" />
         <StatCard icon={Users} label="Faculty" value={(stats.faculty.total || 0).toLocaleString()} hint="faculty members" tone="emerald" />
-        <StatCard icon={BookOpen} label="Subjects" value={(stats.subjects.total || 0).toLocaleString()} hint="in the catalog" tone="purple" />
+        <StatCard icon={BookOpen} label="Courses" value={(stats.subjects.total || 0).toLocaleString()} hint="in the catalog" tone="purple" />
         <StatCard icon={Calendar} label="Schedules" value={(stats.schedules.total || 0).toLocaleString()} hint="active classes" tone="blue" />
       </div>
 

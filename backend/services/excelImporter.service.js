@@ -6,6 +6,7 @@
  */
 
 const XLSX = require('xlsx');
+const { deriveCategory } = require('../utils/courseCategory');
 const Student = require('../models/Student.model');
 const Faculty = require('../models/Faculty.model');
 const Subject = require('../models/Subject.model');
@@ -301,6 +302,10 @@ async function importSubjects(data, options = {}) {
         lectureHours: parseInt(row.lectureHours) || 3,
         labHours: parseInt(row.labHours) || 0,
         requiredQualifications,
+        // Category for filtering; derive a best guess when the sheet omits it.
+        category: row.category
+          ? String(row.category).trim()
+          : deriveCategory(row.subjectCode, row.subjectName),
         description: row.description
       });
 
@@ -422,6 +427,7 @@ function generateTemplate(type) {
           units: 3,
           lectureHours: 3,
           labHours: 0,
+          category: 'CC',
           requiredQualifications: 'Computer Science, Programming',
           description: 'Fundamental concepts of computing and information technology'
         },
@@ -434,6 +440,7 @@ function generateTemplate(type) {
           units: 3,
           lectureHours: 2,
           labHours: 3,
+          category: 'PC',
           requiredQualifications: 'Programming',
           description: 'Structured programming with hands-on laboratory sessions'
         },
@@ -446,6 +453,7 @@ function generateTemplate(type) {
           units: 3,
           lectureHours: 3,
           labHours: 0,
+          category: 'GEC',
           requiredQualifications: '',
           description: 'General Education core course shared across all programs'
         }
@@ -475,6 +483,7 @@ function generateTemplate(type) {
       { Column: 'units', Required: 'No', 'Accepted values / notes': 'Credit units, 0 to 12. Defaults to 3.' },
       { Column: 'lectureHours', Required: 'No', 'Accepted values / notes': 'Lecture hours per week. Defaults to 3.' },
       { Column: 'labHours', Required: 'No', 'Accepted values / notes': 'Laboratory hours per week. Defaults to 0 (leave 0 for lecture-only courses).' },
+      { Column: 'category', Required: 'No', 'Accepted values / notes': 'Curriculum category used to filter courses: GEC, GEE, CC, PC, OJT, P Elec, AP, PATHFit, NSTP. Left blank, it is guessed from the code/name where possible.' },
       { Column: 'requiredQualifications', Required: 'No', 'Accepted values / notes': 'Specializations a teacher should have, comma-separated (e.g. "Programming, Database"). Leave blank if none.' },
       { Column: 'description', Required: 'No', 'Accepted values / notes': 'Short course description.' }
     ];

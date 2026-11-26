@@ -140,9 +140,9 @@ const AIInsightsPage = () => {
       insights.push({
         type: 'info',
         title: 'Incomplete Schedule Coverage',
-        description: `${subjects.length - schedules.length} subjects are not yet scheduled.`,
+        description: `${subjects.length - schedules.length} courses are not yet scheduled.`,
         priority: 'medium',
-        action: 'Create schedules for unassigned subjects'
+        action: 'Create schedules for unassigned courses'
       });
     }
 
@@ -229,7 +229,7 @@ const AIInsightsPage = () => {
     // Time slot optimization
     recommendations.push({
       title: 'Optimize Morning Classes',
-      description: 'Consider scheduling high-demand subjects in morning slots (8-10 AM) for better attendance.',
+      description: 'Consider scheduling high-demand courses in morning slots (8-10 AM) for better attendance.',
       impact: 'High',
       effort: 'Medium',
       category: 'Scheduling'

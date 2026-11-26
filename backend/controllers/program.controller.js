@@ -58,7 +58,7 @@ exports.getProgramById = async (req, res) => {
 // @access  Private (Admin only)
 exports.createProgram = async (req, res) => {
   try {
-    const { code, name, description, department, duration, isActive } = req.body;
+    const { code, name, description, department, duration, isActive, totalUnits } = req.body;
 
     // Check if program code already exists
     const existingProgram = await Program.findOne({ code: code.toUpperCase() });
@@ -75,6 +75,7 @@ exports.createProgram = async (req, res) => {
       description,
       department: department || 'CoTE',
       duration: duration || 4,
+      totalUnits: Number(totalUnits) || 0,
       isActive: isActive !== false
     });
 
@@ -95,7 +96,7 @@ exports.createProgram = async (req, res) => {
 // @access  Private (Admin only)
 exports.updateProgram = async (req, res) => {
   try {
-    const { code, name, description, department, duration, isActive } = req.body;
+    const { code, name, description, department, duration, isActive, totalUnits } = req.body;
 
     const program = await Program.findById(req.params.id);
 
@@ -122,6 +123,7 @@ exports.updateProgram = async (req, res) => {
     if (description !== undefined) program.description = description;
     if (department) program.department = department;
     if (duration !== undefined) program.duration = duration;
+    if (totalUnits !== undefined) program.totalUnits = Number(totalUnits) || 0;
     if (isActive !== undefined) program.isActive = isActive;
 
     await program.save();

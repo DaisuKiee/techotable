@@ -1,7 +1,10 @@
 const Subject = require('../models/Subject.model');
+const Schedule = require('../models/Schedule.model');
 const { validationResult } = require('express-validator');
 const { sendError, sendValidationErrors } = require('../middleware/error.middleware');
 const { searchClause, escapeRegex } = require('../utils/safeQuery');
+const { hardDeleteClassSpaceForSchedule } = require('../services/classSpace.service');
+const { deriveCategory } = require('../utils/courseCategory');
 
 // @desc    Get all subjects
 // @route   GET /api/subjects
@@ -100,7 +103,9 @@ exports.createSubject = async (req, res) => {
       yearLevel,
       semester,
       prerequisites,
-      requiredQualifications
+      requiredQualifications,
+      type,
+      category
     } = req.body;
 
     // If no subject code provided, generate a random one
@@ -165,6 +170,11 @@ exports.createSubject = async (req, res) => {
       semester,
       prerequisites: prerequisites || [],
       requiredQualifications: requiredQualifications || [],
+      type: type || 'Lecture',
+      // Fall back to a best-effort category from the code/name when none given.
+      category: (category !== undefined && category !== null)
+        ? String(category).trim()
+        : deriveCategory(subjectCode, subjectName),
       subjectEnrollmentCode: finalEnrollmentCode
     });
 
@@ -198,7 +208,9 @@ exports.updateSubject = async (req, res) => {
       semester,
       prerequisites,
       requiredQualifications,
-      isActive
+      isActive,
+      type,
+      category
     } = req.body;
 
     const subject = await Subject.findById(req.params.id);
@@ -259,6 +271,8 @@ exports.updateSubject = async (req, res) => {
     if (prerequisites !== undefined) subject.prerequisites = prerequisites;
     if (requiredQualifications !== undefined) subject.requiredQualifications = requiredQualifications;
     if (isActive !== undefined) subject.isActive = isActive;
+    if (type !== undefined) subject.type = type;
+    if (category !== undefined) subject.category = String(category).trim();
 
     await subject.save();
     await subject.populate('prerequisites', 'subjectCode subjectName');
@@ -288,13 +302,30 @@ exports.deleteSubject = async (req, res) => {
       });
     }
 
-    // Soft delete by deactivating
-    subject.isActive = false;
-    await subject.save();
+    // Permanently delete the subject and everything attached to it, so its
+    // (unique) subject code is freed and the same course can be added again.
+    // Soft-deleting used to keep the row — and its code — in the database, which
+    // then blocked re-adding the course.
+    const schedules = await Schedule.find({ subject: subject._id }).select('_id');
+    let classSpaces = 0;
+    for (const schedule of schedules) {
+      const removed = await hardDeleteClassSpaceForSchedule(schedule);
+      classSpaces += removed.spaces;
+    }
+    await Schedule.deleteMany({ subject: subject._id });
+
+    // Drop it from any other subject's prerequisite list.
+    await Subject.updateMany(
+      { prerequisites: subject._id },
+      { $pull: { prerequisites: subject._id } }
+    );
+
+    await Subject.deleteOne({ _id: subject._id });
 
     res.status(200).json({
       success: true,
-      message: 'Subject deactivated successfully'
+      message: 'Subject deleted',
+      data: { schedulesRemoved: schedules.length, classSpacesRemoved: classSpaces }
     });
 
   } catch (error) {

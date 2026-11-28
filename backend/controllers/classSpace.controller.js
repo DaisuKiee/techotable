@@ -212,9 +212,9 @@ exports.getMyClassSpaces = async (req, res) => {
         faculty: req.user.facultyProfile,
         isActive: true,
       });
-      for (const s of schedules) {
-        await ensureClassSpaceForSchedule(s);
-      }
+      // Parallel: each schedule is independent and the helper handles the
+      // duplicate-key race itself, so these need not run one at a time.
+      await Promise.all(schedules.map((s) => ensureClassSpaceForSchedule(s)));
 
       // Draft classes stay with the scheduling office until published
       const classSpaces = await ClassSpace.find({

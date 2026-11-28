@@ -112,6 +112,9 @@ const ScheduleSchema = new mongoose.Schema({
 
 // Index for faster queries
 ScheduleSchema.index({ academicYear: 1, semester: 1, program: 1 });
+// Conflict checks and the term-wide fetches query {academicYear, semester,
+// isActive} without a program, so give that exact shape its own index.
+ScheduleSchema.index({ academicYear: 1, semester: 1, isActive: 1 });
 ScheduleSchema.index({ sectionCode: 1 });
 ScheduleSchema.index({ faculty: 1 });
 ScheduleSchema.index({ subject: 1 });

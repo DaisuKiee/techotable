@@ -256,4 +256,9 @@ UserSchema.virtual('fullName').get(function() {
 UserSchema.set('toJSON', { virtuals: true });
 UserSchema.set('toObject', { virtuals: true });
 
+// email is already indexed via `unique: true`. These cover the other hot
+// lookups: role counts / listings and per-program manager scoping (RAG, staff
+// and faculty lists).
+UserSchema.index({ role: 1, program: 1 });
+
 module.exports = mongoose.model('User', UserSchema);

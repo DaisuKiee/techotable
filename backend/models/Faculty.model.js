@@ -194,6 +194,9 @@ const FacultySchema = new mongoose.Schema({
 
 // Index for faster queries on specializations
 FacultySchema.index({ 'specializations': 1 });
+// The hot shape everywhere (RAG, recommendations, generation, dashboard) is
+// Faculty.find({ isActive: true, programs: <code> }); without this it scanned.
+FacultySchema.index({ isActive: 1, programs: 1 });
 
 // Virtual field for total hours (teaching + administrative)
 FacultySchema.virtual('totalHours').get(function() {

@@ -195,18 +195,23 @@ const ensureClassSpacesForSchedules = async (schedules = []) => {
   let created = 0;
   let failed = 0;
 
-  for (const schedule of schedules) {
-    try {
-      const space = await ensureClassSpaceForSchedule(schedule);
-      if (space) created++;
-    } catch (err) {
+  // Parallel: each schedule is independent and ensureClassSpaceForSchedule
+  // handles its own duplicate-key race, so a backfill of many schedules no
+  // longer waits on one round trip at a time.
+  const results = await Promise.allSettled(
+    schedules.map((schedule) => ensureClassSpaceForSchedule(schedule))
+  );
+  results.forEach((r, i) => {
+    if (r.status === 'fulfilled') {
+      if (r.value) created++;
+    } else {
       failed++;
       console.error(
-        `Could not create class space for schedule ${schedule?._id}:`,
-        err.message
+        `Could not create class space for schedule ${schedules[i]?._id}:`,
+        r.reason?.message
       );
     }
-  }
+  });
 
   return { created, failed };
 };

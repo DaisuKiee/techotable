@@ -5,6 +5,7 @@
  * and system events for audit trails and analytics
  */
 
+const mongoose = require('mongoose');
 const ActivityLog = require('../models/ActivityLog.model');
 
 /**
@@ -117,9 +118,16 @@ async function getActivityStats(filters = {}) {
   try {
     const { startDate, endDate, userId, timezone = 'UTC' } = filters;
 
-    // Build base query
+    // Build base query. baseQuery feeds both countDocuments (which casts string
+    // ids to ObjectId via the schema) AND aggregate's $match (which does NOT),
+    // so cast ids to ObjectId here or every aggregation silently matches nothing
+    // — the cause of the empty "per day" / "most active" panels for a program
+    // manager, whose scope arrives as an array of string ids.
     const baseQuery = {};
-    if (userId) baseQuery.user = Array.isArray(userId) ? { $in: userId } : userId;
+    const toObjId = (v) => (mongoose.isValidObjectId(v) ? new mongoose.Types.ObjectId(String(v)) : v);
+    if (userId) {
+      baseQuery.user = Array.isArray(userId) ? { $in: userId.map(toObjId) } : toObjId(userId);
+    }
     if (startDate || endDate) {
       baseQuery.createdAt = {};
       if (startDate) baseQuery.createdAt.$gte = new Date(startDate);

@@ -577,16 +577,24 @@ const ScheduleBuilder = ({
     return borrowedNames[String(facultyId)] || 'Assigned';
   }, [faculty, borrowedNames]);
 
+  // NSTP is a combined class (one teacher/room across first-year sections);
+  // detected by subject code or name, mirroring the server.
+  const isNstpLabel = (code, name) => /NSTP/i.test(`${code || ''} ${name || ''}`);
+
   /**
    * A booking for `facultyId` that clashes with this slot from OUTSIDE this
    * section's own grid (another section or program). Reports two kinds:
    * `overlap` (teaching two classes at once) and `gap` (too little time to
    * prepare between classes — PREP_GAP_MINUTES, matching the solver).
    */
-  const findFacultyConflict = useCallback((facultyId, day, startTime, endTime) => {
+  const findFacultyConflict = useCallback((facultyId, day, startTime, endTime, placedIsNstp = false) => {
     const entries = facultySchedules[facultyId];
     if (!entries) return null;
-    const sameDay = entries.filter(e => e.day === day);
+    // Combined NSTP: one instructor takes several first-year NSTP sections at the
+    // same hour, so when the class being placed is NSTP, the teacher's other NSTP
+    // classes are not a clash. Mirrors the server's combined-NSTP exception.
+    const sameDay = entries.filter(e => e.day === day
+      && !(placedIsNstp && isNstpLabel(e.subjectCode)));
     const overlap = sameDay.find(e => timesOverlap(startTime, endTime, e.startTime, e.endTime));
     if (overlap) return { ...overlap, kind: 'overlap' };
     if (PREP_GAP_MINUTES > 0) {
@@ -640,12 +648,14 @@ const ScheduleBuilder = ({
    * are not a clash (the grid's own occupancy check covers self-overlap).
    * Rooms have no preparation gap, so only true overlaps count.
    */
-  const findRoomConflict = useCallback((roomId, day, startTime, endTime, ownSectionCode) => {
+  const findRoomConflict = useCallback((roomId, day, startTime, endTime, ownSectionCode, placedIsNstp = false) => {
     const entries = roomSchedules[roomId];
     if (!entries) return null;
     const hit = entries.find(e => e.day === day
       && timesOverlap(startTime, endTime, e.startTime, e.endTime)
-      && String(e.sectionCode || '') !== String(ownSectionCode || ''));
+      && String(e.sectionCode || '') !== String(ownSectionCode || '')
+      // Combined NSTP may share a venue across sections — not a clash.
+      && !(placedIsNstp && isNstpLabel(e.subjectCode)));
     return hit ? { ...hit, kind: 'room' } : null;
   }, [roomSchedules]);
 
@@ -939,13 +949,15 @@ const ScheduleBuilder = ({
 
     // Is this instructor already teaching elsewhere at this time? Only
     // answerable once a faculty is attached to whatever is being dragged.
+    // NSTP is combined, so another NSTP class on the same teacher/room is fine.
+    const draggedIsNstp = isNstpLabel(drag.subject?.subjectCode || drag.code, drag.subject?.subjectName);
     const hit = drag.facultyId
-      ? findFacultyConflict(drag.facultyId, day, range.startTime, range.endTime)
+      ? findFacultyConflict(drag.facultyId, day, range.startTime, range.endTime, draggedIsNstp)
       : null;
     // Is the room this would use already booked by another section? (Only check
     // when the instructor isn't already the reason, so we show one clear cause.)
     const roomHit = (!hit && drag.roomId)
-      ? findRoomConflict(drag.roomId, day, range.startTime, range.endTime, selectedSection?.sectionCode)
+      ? findRoomConflict(drag.roomId, day, range.startTime, range.endTime, selectedSection?.sectionCode, draggedIsNstp)
       : null;
     const clash = hit || roomHit;
 
@@ -1023,13 +1035,16 @@ const ScheduleBuilder = ({
     }
 
     const assignedFacultyId = subjectFaculty[String(draggedSubject._id)] || null;
+    // NSTP is a combined class, so its teacher/room may be shared with another
+    // NSTP section — not a conflict.
+    const draggedIsNstp = isNstpLabel(draggedSubject.subjectCode, draggedSubject.subjectName);
 
     // Enforce the cross-section instructor conflict that the grid only
     // previewed (the orange cell) until now. Soft block: a manager may
     // legitimately double-book one instructor across sections (e.g. a
     // combined/NSTP class), so warn and let them confirm rather than refuse.
     const facultyHit = assignedFacultyId
-      ? findFacultyConflict(assignedFacultyId, day, startTime, endTime)
+      ? findFacultyConflict(assignedFacultyId, day, startTime, endTime, draggedIsNstp)
       : null;
     if (facultyHit) {
       const who = facultyName(assignedFacultyId) || 'This instructor';
@@ -1053,7 +1068,7 @@ const ScheduleBuilder = ({
     // this time. The server refuses that on save, so warn before adding rather
     // than letting a green-looking cell fail later.
     const roomHit = defaultRoomId
-      ? findRoomConflict(defaultRoomId, day, startTime, endTime, selectedSection?.sectionCode)
+      ? findRoomConflict(defaultRoomId, day, startTime, endTime, selectedSection?.sectionCode, draggedIsNstp)
       : null;
     if (roomHit) {
       const roomName = defaultRoom ? (defaultRoom.roomCode || defaultRoom.roomNumber) : 'That room';

@@ -398,8 +398,18 @@ class BuiltinSolver {
   // same impossible requests with the same explanation.
   preflight() {
     const problems = [];
-    const teachingSlots = this.slots.filter((s, i) => !this.breakSlots.has(i)).length;
-    const capacityHours = teachingSlots * this.days.length;
+    // Teaching hours actually open this shift: break slots AND shift-forbidden
+    // positions removed (so a Year 2-4 day section correctly has no Saturday).
+    let capacityHours = 0;
+    for (let d = 0; d < this.days.length; d++) {
+      for (let i = 0; i < this.spd; i++) {
+        const pos = d * this.spd + i;
+        if (!this.breakSlots.has(i) && !this.forbiddenPositions.has(pos)) capacityHours += 1;
+      }
+    }
+    const satIdx = this.days.indexOf('Saturday');
+    const saturdayOff = satIdx >= 0
+      && [...this.forbiddenPositions].some((p) => Math.floor(p / this.spd) === satIdx);
 
     const required = {};
     for (const k of this.classes) required[k.sectionKey] = (required[k.sectionKey] || 0) + k.blocks.reduce((a, b) => a + b, 0);
@@ -414,9 +424,11 @@ class BuiltinSolver {
       const b = booked[key] || 0;
       if (hours + b > capacityHours) {
         problems.push(
-          `Section ${key} needs ${hours} more hours but the ${this.days.length}-day grid only has `
-          + `${capacityHours} teaching hours.${b ? ` It already has ${b} hours scheduled.` : ''} `
-          + 'Remove some existing classes or widen the shift.'
+          `Section ${key} needs ${hours} more class-hours but only ${capacityHours} teaching hours are open `
+          + `this shift${saturdayOff ? ' (Year 2–4 day classes skip Saturday, so Mon–Fri only)' : ''}.`
+          + `${b ? ` It already has ${b} hours scheduled.` : ''} `
+          + 'Move this section to the night shift (which uses Saturday), split it into two sections, '
+          + 'or reduce its load.'
         );
       }
     }
@@ -881,15 +893,49 @@ class BuiltinSolver {
    * message says so rather than claiming no slot exists.
    */
   explainMissing(c) {
-    const klass = this.classes[c];
+    return this.failureNote(this.classes[c]);
+  }
+
+  /**
+   * A friendly, specific reason a class could not be scheduled: which resource
+   * is actually short — faculty load, a room, or the week itself (made tighter
+   * when Year 2–4 day classes skip Saturday). Says what to do about it instead
+   * of only "try a longer time limit".
+   */
+  failureNote(klass) {
     const code = klass.subject.subject_code;
-    if (klass.facultyCandidates.every(f => this.loadCap[f] < klass.units)) {
-      return `${code}: no teacher has ${klass.units} units of load left.`;
+
+    // 1. Faculty load — the one case we can prove.
+    if (klass.facultyCandidates.every((f) => this.loadCap[f] < klass.units)) {
+      return `${code} (${klass.sectionKey}): no eligible teacher has ${klass.units} units of load left. `
+        + `Assign another qualified teacher or raise a load limit.`;
     }
-    const kind = klass.needsLab ? 'laboratory rooms' : 'rooms';
-    return `${code} (${klass.sectionKey}) could not be fitted: every time it tried clashed with `
-      + `the section, a teacher, or the ${kind}. Try a longer time limit, or free up `
-      + `${kind} or faculty load.`;
+
+    // 2. No room of the needed kind exists at all.
+    if (!klass.roomCandidates || klass.roomCandidates.length === 0) {
+      return `${code} (${klass.sectionKey}): no ${klass.needsLab ? 'laboratory ' : ''}room is available for it.`;
+    }
+
+    // 3. Otherwise the week is simply too full. Teaching hours actually open in
+    //    this shift (lunch and shift-forbidden slots removed).
+    let usable = 0;
+    for (let d = 0; d < this.days.length; d++) {
+      for (let i = 0; i < this.spd; i++) {
+        const pos = d * this.spd + i;
+        if (!this.breakSlots.has(i) && !this.forbiddenPositions.has(pos)) usable += 1;
+      }
+    }
+    const satIdx = this.days.indexOf('Saturday');
+    const saturdayOff = satIdx >= 0
+      && [...this.forbiddenPositions].some((p) => Math.floor(p / this.spd) === satIdx);
+    const neededHours = this.classes
+      .filter((k) => k.sectionKey === klass.sectionKey)
+      .reduce((n, k) => n + k.blocks.reduce((a, b) => a + b, 0), 0);
+
+    const satNote = saturdayOff ? ' — Year 2–4 day classes skip Saturday, so only Mon–Fri are open' : '';
+    return `Section ${klass.sectionKey} needs ${neededHours} class-hours and its week (${usable} teaching hours${satNote}) `
+      + `is too full to fit ${code} without a clash. Move this section to the night shift (which uses Saturday), `
+      + `split it into two smaller sections, or reduce its load.`;
   }
 }
 

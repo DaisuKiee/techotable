@@ -766,8 +766,19 @@ class TimetableOptimizer:
         which told the user nothing about what to change.
         """
         problems = []
+        # Teaching hours actually open this shift: break slots AND shift-forbidden
+        # positions removed, so a Year 2-4 day section correctly has no Saturday.
+        capacity_hours = sum(
+            1
+            for d in range(len(self.days))
+            for i in range(self.slots_per_day)
+            if i not in self.break_slots and (d * self.slots_per_day + i) not in self.forbidden_positions
+        )
         teaching_slots = sum(1 for i in range(self.slots_per_day) if i not in self.break_slots)
-        capacity_hours = teaching_slots * len(self.days)
+        sat_idx = self.days.index('Saturday') if 'Saturday' in self.days else -1
+        saturday_off = sat_idx >= 0 and any(
+            (p // self.slots_per_day) == sat_idx for p in self.forbidden_positions
+        )
         
         # Debug: Log what we're working with
         import sys
@@ -810,10 +821,12 @@ class TimetableOptimizer:
             booked = booked_by_section.get(key, 0)
             if hours + booked > capacity_hours:
                 detail = (f' It already has {booked} hours scheduled.' if booked else '')
+                sat_note = ' (Year 2-4 day classes skip Saturday, so Mon-Fri only)' if saturday_off else ''
                 problems.append(
-                    f'Section {key} needs {hours} more hours but the {len(self.days)}-day '
-                    f'grid only has {capacity_hours} teaching hours.{detail} '
-                    f'Remove some existing classes or widen the shift.'
+                    f'Section {key} needs {hours} more class-hours but only {capacity_hours} teaching '
+                    f'hours are open this shift{sat_note}.{detail} '
+                    f'Move this section to the night shift (which uses Saturday), split it into two '
+                    f'sections, or reduce its load.'
                 )
 
         total_units = sum(

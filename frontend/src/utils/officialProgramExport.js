@@ -185,14 +185,17 @@ const summaryRows = (subjects, rightColumn) => subjects.map((s) => `
     <td class="st">${esc(rightColumn(s))}</td>
   </tr>`).join('');
 
-/** Chairman / Dean / Campus Director, as printed on the form. */
-const signatories = ({ chairman = '', dean = 'LOVELLA CHRISTIANNE A. GULLE', director = 'ROWENA P. DATO-ON' } = {}) => `
+/** Prepared by / Dean / Campus Director, as printed on the form. `preparedBy`
+ *  is the person generating it (the scheduling officer's account), with
+ *  `preparedByRole` as their title. `chairman` is still accepted for callers
+ *  that set it explicitly. */
+const signatories = ({ preparedBy = '', preparedByRole = 'Scheduling Officer', chairman = '', dean = 'LOVELLA CHRISTIANNE A. GULLE', director = 'ROWENA P. DATO-ON' } = {}) => `
   <div class="signoff">
     <div class="sign-row">
       <div class="sign-col">
         <div class="label">Prepared by:</div>
-        <div class="name">${esc(chairman)}</div>
-        <div class="role">Chairman,</div>
+        <div class="name">${esc(preparedBy || chairman)}</div>
+        <div class="role">${esc(preparedBy ? preparedByRole : 'Chairman,')}</div>
       </div>
       <div class="sign-col center">
         <div class="label">Reviewed &amp; Certified True &amp; Correct:</div>

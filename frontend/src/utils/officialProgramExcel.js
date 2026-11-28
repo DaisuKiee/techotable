@@ -287,6 +287,7 @@ const summaryBlock = (ws, startRow, subjects, lastHeading, rightOf) => {
 
 /** Prepared by / Reviewed & Certified / Approved, as printed on the form. */
 const signatories = (ws, startRow, {
+  preparedBy = '', preparedByRole = 'Scheduling Officer',
   chairman = '', dean = 'LOVELLA CHRISTIANNE A. GULLE', director = 'ROWENA P. DATO-ON',
 } = {}) => {
   const left = PANEL_FIRST;
@@ -297,9 +298,9 @@ const signatories = (ws, startRow, {
   put(ws, startRow, right, 'Reviewed & Certified True & Correct:', { font: small });
 
   const nameRow = startRow + 2;
-  put(ws, nameRow, left, chairman || null, { font: { size: 8 } });
+  put(ws, nameRow, left, (preparedBy || chairman) || null, { font: { size: 8 } });
   put(ws, nameRow, right, dean, { font: { size: 8, bold: true } });
-  put(ws, nameRow + 1, left, 'Chairman,', { font: { size: 7 } });
+  put(ws, nameRow + 1, left, preparedBy ? preparedByRole : 'Chairman,', { font: { size: 7 } });
   put(ws, nameRow + 1, right, 'Dean, College of Technology & Engineering', { font: { size: 7 } });
 
   const approvedRow = nameRow + 3;

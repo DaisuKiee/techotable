@@ -816,6 +816,17 @@ const SchedulePage = () => {
 
     const filename = `schedule_${filters.program || 'all'}_${filters.academicYear || 'current'}`;
 
+    // The official forms print "Prepared by" — the person generating it, i.e.
+    // the signed-in account (usually the scheduling officer).
+    const ROLE_LABELS = { admin: 'Administrator', scheduling_officer: 'Scheduling Officer', program_manager: 'Program Manager' };
+    const preparedByInfo = user
+      ? {
+          preparedBy: `${user.firstName || ''} ${user.lastName || ''}`.trim().toUpperCase(),
+          preparedByRole: ROLE_LABELS[user.role] || 'Scheduling Officer',
+        }
+      : {};
+    const formFilters = { ...filters, ...preparedByInfo };
+
     try {
       switch (format) {
         case 'csv':
@@ -827,20 +838,20 @@ const SchedulePage = () => {
           toast.success('Opening official schedule format');
           break;
         case 'program-section':
-          exportSectionProgram(exportRows, filters);
+          exportSectionProgram(exportRows, formFilters);
           toast.success('Opening Program by Section');
           break;
         case 'program-teacher':
           // Faculty records carry the degrees and designation the form prints
-          exportFacultyProgram(exportRows, filters, facultyById);
+          exportFacultyProgram(exportRows, formFilters, facultyById);
           toast.success('Opening Program by Teacher');
           break;
         case 'program-section-xlsx':
           // The same form as a workbook the registrar can edit
-          exportSectionProgramExcel(exportRows, filters);
+          exportSectionProgramExcel(exportRows, formFilters);
           break;
         case 'program-teacher-xlsx':
-          exportFacultyProgramExcel(exportRows, filters, facultyById);
+          exportFacultyProgramExcel(exportRows, formFilters, facultyById);
           break;
         case 'pdf':
           exportToPrintableHTML(exportRows, filters);

@@ -229,6 +229,10 @@ const ScheduleBuilder = ({
   // `faculty` list), so their subject card shows the name, not just "Assigned".
   const [borrowedNames, setBorrowedNames] = useState({});
   const [facultySchedules, setFacultySchedules] = useState({});
+  // Room usage across ALL sections/programs, keyed by room id. Lets the grid
+  // warn that a room is taken elsewhere before you drop, so a green cell really
+  // saves. Mirrors facultySchedules.
+  const [roomSchedules, setRoomSchedules] = useState({});
   // Subject whose faculty picker is open, or null.
   const [pickerSubject, setPickerSubject] = useState(null);
 
@@ -604,9 +608,67 @@ const ScheduleBuilder = ({
     if (ids.length) await Promise.all(ids.map(id => loadFacultySchedule(id)));
   }, [facultySchedules, loadFacultySchedule]);
 
+  /** Fetch (or refresh) how a room is used across every section/program, so the
+   *  grid can tell that the room is already booked elsewhere. Mirrors
+   *  loadFacultySchedule. The endpoint returns other programs' classes as
+   *  booked-but-hidden, which still counts as the room being busy. */
+  const loadRoomSchedule = useCallback(async (roomId) => {
+    if (!roomId) return;
+    try {
+      const res = await roomAPI.getSchedule(roomId, {
+        academicYear: filters.academicYear,
+        semester: selectedSection?.semester || filters.semester,
+      });
+      const flat = (res.data.data?.classes || []).flatMap(c =>
+        (c.timeSlots || []).map(slot => ({
+          day: slot.day,
+          startTime: slot.startTime,
+          endTime: slot.endTime,
+          subjectCode: c.subjectCode,
+          sectionCode: c.sectionCode,
+        }))
+      );
+      setRoomSchedules(prev => ({ ...prev, [roomId]: flat }));
+    } catch (err) {
+      console.error('Failed to load room schedule:', err);
+    }
+  }, [filters.academicYear, filters.semester, selectedSection?.semester]);
+
+  /**
+   * A booking for `roomId` that overlaps this slot and belongs to a DIFFERENT
+   * section. The section's own classes legitimately fill its home room, so they
+   * are not a clash (the grid's own occupancy check covers self-overlap).
+   * Rooms have no preparation gap, so only true overlaps count.
+   */
+  const findRoomConflict = useCallback((roomId, day, startTime, endTime, ownSectionCode) => {
+    const entries = roomSchedules[roomId];
+    if (!entries) return null;
+    const hit = entries.find(e => e.day === day
+      && timesOverlap(startTime, endTime, e.startTime, e.endTime)
+      && String(e.sectionCode || '') !== String(ownSectionCode || ''));
+    return hit ? { ...hit, kind: 'room' } : null;
+  }, [roomSchedules]);
+
+  const refreshRoomSchedules = useCallback(async () => {
+    const ids = Object.keys(roomSchedules);
+    if (ids.length) await Promise.all(ids.map(id => loadRoomSchedule(id)));
+  }, [roomSchedules, loadRoomSchedule]);
+
   // ── Load data ──────────────────────────────────────────────────────────────
   // Also re-runs when the section changes, since the grid is scoped to it.
   useEffect(() => { loadData(); }, [filters, selectedSection?.sectionCode]);
+
+  // Preload room usage for the rooms this section relies on — its home room and
+  // any room its saved classes already use — so the grid can flag a room that
+  // is booked by another section before you drop onto a green-looking cell.
+  useEffect(() => {
+    const ids = new Set();
+    if (selectedSection?.room) ids.add(String(selectedSection.room));
+    for (const s of savedSchedules) if (s.room) ids.add(String(s.room));
+    ids.forEach(id => { if (!roomSchedules[id]) loadRoomSchedule(id); });
+    // roomSchedules intentionally omitted: it's a cache guard, not a trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedSection?.sectionCode, savedSchedules, loadRoomSchedule]);
 
   // The page supplies subjects/faculty/rooms and loads them asynchronously.
   // loadData copies them, but it doesn't re-run when those props arrive AFTER a
@@ -647,26 +709,29 @@ const ScheduleBuilder = ({
       // with other sections' classes and refused drops.
       if (selectedSection?.sectionCode) params.sectionCode = selectedSection.sectionCode;
 
-      const res = await scheduleAPI.getAll(params);
+      // Fire the section's schedules and (when the page didn't supply them) the
+      // reference data together, so the grid isn't waiting on one then the other.
+      const facultyParams = {};
+      if (filters.program) facultyParams.program = filters.program;
+      const needRefs = !(propSubjects && propFaculty && propRooms);
+
+      const [res, refs] = await Promise.all([
+        scheduleAPI.getAll(params),
+        needRefs
+          ? Promise.all([subjectAPI.getAll(params), facultyAPI.getAll(facultyParams), roomAPI.getAll()])
+          : Promise.resolve(null),
+      ]);
+
       setSavedSchedules(res.data.data || []);
-
-      if (propSubjects && propFaculty && propRooms) {
-        setSubjects(propSubjects);
-        setFaculty(propFaculty);
-        setRooms(propRooms);
-      } else {
-        // Fallback when rendered without the page supplying reference data
-        const facultyParams = {};
-        if (filters.program) facultyParams.program = filters.program;
-
-        const [subRes, facRes, roomRes] = await Promise.all([
-          subjectAPI.getAll(params),
-          facultyAPI.getAll(facultyParams),
-          roomAPI.getAll(),
-        ]);
+      if (needRefs) {
+        const [subRes, facRes, roomRes] = refs;
         setSubjects(subRes.data.data || []);
         setFaculty(facRes.data.data || []);
         setRooms(roomRes.data.data || []);
+      } else {
+        setSubjects(propSubjects);
+        setFaculty(propFaculty);
+        setRooms(propRooms);
       }
 
       // Re-fetch the conflict data for every faculty already pinned to a
@@ -756,10 +821,17 @@ const ScheduleBuilder = ({
 
     if (!durationTouchedRef.current) setSelectedHours(1);
 
+    // The room this subject would land in (the section's home room, by the
+    // policy that every subject of a section uses that one room). Load its usage
+    // so the hover can warn if it's taken by another section.
+    const dropRoomId = defaultRoomFor(subject).roomId;
+    if (dropRoomId && !roomSchedules[dropRoomId]) loadRoomSchedule(dropRoomId);
+
     setDrag({
       kind: 'subject',
       subject,
       facultyId: subjectFaculty[String(subject._id)] || null,
+      roomId: dropRoomId,
     });
     setDragChip(e, subject.subjectCode, hours);
   };
@@ -870,13 +942,19 @@ const ScheduleBuilder = ({
     const hit = drag.facultyId
       ? findFacultyConflict(drag.facultyId, day, range.startTime, range.endTime)
       : null;
+    // Is the room this would use already booked by another section? (Only check
+    // when the instructor isn't already the reason, so we show one clear cause.)
+    const roomHit = (!hit && drag.roomId)
+      ? findRoomConflict(drag.roomId, day, range.startTime, range.endTime, selectedSection?.sectionCode)
+      : null;
+    const clash = hit || roomHit;
 
     setHover({
       day,
       cells,
       ok: true,
       hours,
-      conflict: hit ? { startTime: range.startTime, endTime: range.endTime, with: hit } : null,
+      conflict: clash ? { startTime: range.startTime, endTime: range.endTime, with: clash } : null,
     });
   };
 
@@ -970,6 +1048,24 @@ const ScheduleBuilder = ({
     }
 
     const { roomId: defaultRoomId, room: defaultRoom } = defaultRoomFor(draggedSubject);
+
+    // The room this section uses may already be booked by another section at
+    // this time. The server refuses that on save, so warn before adding rather
+    // than letting a green-looking cell fail later.
+    const roomHit = defaultRoomId
+      ? findRoomConflict(defaultRoomId, day, startTime, endTime, selectedSection?.sectionCode)
+      : null;
+    if (roomHit) {
+      const roomName = defaultRoom ? (defaultRoom.roomCode || defaultRoom.roomNumber) : 'That room';
+      const proceed = await confirm({
+        title: 'Room already in use',
+        message: `${roomName} is already booked by ${roomHit.sectionCode || 'another section'} on ${day} ${roomHit.startTime}–${roomHit.endTime}. `
+          + 'Saving will be refused unless you free the room or change the time. Add it anyway?',
+        confirmText: 'Add anyway',
+        cancelText: 'Pick another slot',
+      });
+      if (!proceed) return;
+    }
 
     const newSchedule = {
       tempId: nextTempId(),
@@ -1156,6 +1252,7 @@ const ScheduleBuilder = ({
       setHistoryIndex(-1);
       await loadData();
       await refreshFacultySchedules();
+      await refreshRoomSchedules();
       onAssignmentChange?.();
     } catch (err) {
       const data = err.response?.data;
@@ -1212,6 +1309,7 @@ const ScheduleBuilder = ({
       setEditingSchedule(null);
       await loadData();
       await refreshFacultySchedules();
+      await refreshRoomSchedules();
       onAssignmentChange?.();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to save');
@@ -1242,6 +1340,7 @@ const ScheduleBuilder = ({
       // refetching immediately returns the new values.
       await loadData();
       await refreshFacultySchedules();
+      await refreshRoomSchedules();
       onAssignmentChange?.();
     } catch (err) {
       console.error('Update error:', err);
@@ -1260,6 +1359,7 @@ const ScheduleBuilder = ({
       setEditingSavedSchedule(null);
       await loadData();
       await refreshFacultySchedules();
+      await refreshRoomSchedules();
       onAssignmentChange?.();
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to delete schedule');
@@ -2131,7 +2231,9 @@ const ScheduleBuilder = ({
                                 blocked
                                   ? hover.reason
                                   : clashing
-                                  ? `${hover.conflict.with.kind === 'gap' ? 'Too close to' : 'Instructor already has'} ${hover.conflict.with.subjectCode || 'a class'} (${hover.conflict.with.sectionCode || '—'}) on ${hover.day} ${hover.conflict.with.startTime}-${hover.conflict.with.endTime}${hover.conflict.with.kind === 'gap' ? ' — teachers need an hour between classes' : ''}`
+                                  ? (hover.conflict.with.kind === 'room'
+                                      ? `Room already booked by ${hover.conflict.with.sectionCode || 'another section'} on ${hover.day} ${hover.conflict.with.startTime}-${hover.conflict.with.endTime} — pick another time or free the room`
+                                      : `${hover.conflict.with.kind === 'gap' ? 'Too close to' : 'Instructor already has'} ${hover.conflict.with.subjectCode || 'a class'} (${hover.conflict.with.sectionCode || '—'}) on ${hover.day} ${hover.conflict.with.startTime}-${hover.conflict.with.endTime}${hover.conflict.with.kind === 'gap' ? ' — teachers need an hour between classes' : ''}`)
                                   : ''
                               }
                             >
@@ -2312,10 +2414,14 @@ const ScheduleBuilder = ({
                               {isEmpty && clashing && (
                                 <div className="flex-1 min-h-0 border-2 border-orange-500 bg-orange-100 dark:bg-orange-900/40 rounded-lg flex flex-col items-center justify-center px-1 text-center">
                                   <span className="text-[9px] text-orange-800 dark:text-orange-200 font-bold leading-tight">
-                                    {hover.conflict.with.kind === 'gap' ? '⚠ Needs prep time' : '⚠ Instructor busy'}
+                                    {hover.conflict.with.kind === 'room' ? '⚠ Room in use'
+                                      : hover.conflict.with.kind === 'gap' ? '⚠ Needs prep time'
+                                      : '⚠ Instructor busy'}
                                   </span>
                                   <span className="text-[8px] text-orange-700 dark:text-orange-300 leading-tight">
-                                    {hover.conflict.with.subjectCode} · {hover.conflict.with.sectionCode}
+                                    {hover.conflict.with.kind === 'room'
+                                      ? hover.conflict.with.sectionCode
+                                      : `${hover.conflict.with.subjectCode} · ${hover.conflict.with.sectionCode}`}
                                   </span>
                                 </div>
                               )}

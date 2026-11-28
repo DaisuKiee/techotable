@@ -143,6 +143,20 @@ class TimetableOptimizer:
         # this shift — the night grid blocks weekday mornings and Saturday nights.
         self.forbidden_positions = set(data.get('forbidden_positions') or [])
 
+        # First-year NSTP is one combined Saturday-morning class: force-pinned to
+        # Saturday 08:00 (bypassing the day-shift Saturday ban) and taught by one
+        # instructor, Felix Lucabon. Mirrors builtinSolver.service.js.
+        self.nstp_target = None
+        if self.year_level == 1 and 'Saturday' in self.days:
+            sat_idx = self.days.index('Saturday')
+            slot8 = next((i for i, s in enumerate(self.slots) if s.get('start') == '08:00'), None)
+            if slot8 is not None:
+                self.nstp_target = sat_idx * self.slots_per_day + slot8
+        self.felix_index = next(
+            (i for i, f in enumerate(self.faculty) if 'LUCABON' in str(f.get('name') or '').upper()),
+            None,
+        )
+
         self.classes = []        # [{subject, section, blocks:[hours], needs_lab}]
         self.blocks = {}         # (c, b) -> {start, end, interval, day, length}
         self.fac_vars = {}       # (c, f) -> BoolVar
@@ -354,8 +368,11 @@ class TimetableOptimizer:
 
     def create_variables(self):
         for c_idx, klass in enumerate(self.classes):
+            # NSTP is pinned to Saturday 08:00, bypassing the forbidden_positions
+            # (the day-shift Saturday ban) that _allowed_starts honours.
+            is_combined_nstp = bool(klass.get('is_nstp')) and self.nstp_target is not None
             for b_idx, length in enumerate(klass['blocks']):
-                allowed = self._allowed_starts(length)
+                allowed = [self.nstp_target] if is_combined_nstp else self._allowed_starts(length)
                 if not allowed:
                     raise ValueError(
                         f"{klass['subject']['subject_code']} needs a "
@@ -379,7 +396,19 @@ class TimetableOptimizer:
                     'day': day, 'length': length,
                 }
 
-            klass['faculty_candidates'] = self._candidate_faculty(klass['subject'])
+            # First-year NSTP: force Felix Lucabon (combined Saturday class). His
+            # load is not counted (see the load-cap constraint), so his cap is
+            # not a reason to exclude him.
+            if klass.get('is_nstp') and self.felix_index is not None:
+                klass['faculty_candidates'] = [self.felix_index]
+            else:
+                if klass.get('is_nstp'):
+                    self.diagnostics.append(
+                        f"{klass['subject'].get('subject_code')}: the NSTP instructor "
+                        f"(Lucabon) was not found among the loaded faculty, so another "
+                        f"teacher was assigned."
+                    )
+                klass['faculty_candidates'] = self._candidate_faculty(klass['subject'])
             klass['room_candidates'] = self._candidate_rooms(klass)
 
             for f_idx in klass['faculty_candidates']:
@@ -420,7 +449,10 @@ class TimetableOptimizer:
             pos = d * self.slots_per_day + start_slot
             iv = self.model.NewFixedSizeIntervalVar(pos, length, f'busy{n}')
 
-            if row.get('faculty_id'):
+            # A saved NSTP is a combined class: it does not hold the teacher or
+            # room exclusively, so another NSTP can share them. Its section time
+            # is still reserved. Mirrors buildFixed in builtinSolver.service.js.
+            if row.get('faculty_id') and not row.get('is_nstp'):
                 by_faculty[str(row['faculty_id'])].append(iv)
                 # The same saved class, padded by the prep gap and clamped to
                 # its own day, so a generated class cannot butt up against one
@@ -430,7 +462,7 @@ class TimetableOptimizer:
                     padded = min(pos + length + self.min_prep_gap, day_end)
                     by_faculty_prep[str(row['faculty_id'])].append(
                         self.model.NewFixedSizeIntervalVar(pos, padded - pos, f'busyprep{n}'))
-            if row.get('room_id'):
+            if row.get('room_id') and not row.get('is_nstp'):
                 by_room[str(row['room_id'])].append(iv)
             if row.get('section_code'):
                 by_section[str(row['section_code'])].append(iv)
@@ -560,6 +592,11 @@ class TimetableOptimizer:
             for c_idx, klass in enumerate(self.classes):
                 if f_idx not in klass['faculty_candidates']:
                     continue
+                # NSTP is combined: one teacher takes every section at once, so
+                # it does not hold the teacher exclusively (would make the
+                # sections clash). Mirrors builtinSolver.service.js keysFor().
+                if klass.get('is_nstp'):
+                    continue
                 presence = self.fac_vars[(c_idx, f_idx)]
                 for b_idx in range(len(klass['blocks'])):
                     blk = self.blocks[(c_idx, b_idx)]
@@ -590,6 +627,10 @@ class TimetableOptimizer:
             for c_idx, klass in enumerate(self.classes):
                 if r_idx not in klass['room_candidates']:
                     continue
+                # Combined NSTP shares its venue across sections; see the faculty
+                # no-overlap above.
+                if klass.get('is_nstp'):
+                    continue
                 presence = self.room_vars[(c_idx, r_idx)]
                 for b_idx in range(len(klass['blocks'])):
                     blk = self.blocks[(c_idx, b_idx)]
@@ -611,6 +652,10 @@ class TimetableOptimizer:
             terms = []
             for c_idx, klass in enumerate(self.classes):
                 if f_idx not in klass['faculty_candidates']:
+                    continue
+                # NSTP is a shared combined duty and does not consume load cap,
+                # so forcing Felix across many sections cannot overflow it.
+                if klass.get('is_nstp'):
                     continue
                 units = int(klass['subject'].get('units') or 3)
                 terms.append(self.fac_vars[(c_idx, f_idx)] * units)

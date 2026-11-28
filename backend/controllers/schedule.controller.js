@@ -533,7 +533,11 @@ async function checkScheduleConflicts({
   timeSlots,
   academicYear,
   semester,
-  excludeScheduleId = null
+  excludeScheduleId = null,
+  // Bulk saves pass the term's schedules (fetched once) and the resolved subject
+  // doc, so this doesn't re-query and re-populate the whole term for every class.
+  preExisting = null,
+  subjectDoc: subjectDocArg = null,
 }) {
   const conflicts = {
     hasConflict: false,
@@ -550,11 +554,12 @@ async function checkScheduleConflicts({
   // always undefined and the exception never fired: a teacher could not be
   // given a second NSTP section, which is the one case it exists to allow.
   // Resolve it here, and accept a document from callers that already have one.
-  const subjectDoc = subject && typeof subject === 'object' && subject.subjectCode
-    ? subject
-    : subject
-      ? await Subject.findById(subject).select('subjectCode subjectName').lean()
-      : null;
+  const subjectDoc = subjectDocArg
+    || (subject && typeof subject === 'object' && subject.subjectCode
+      ? subject
+      : subject
+        ? await Subject.findById(subject).select('subjectCode subjectName').lean()
+        : null);
 
   // Build base query
   let query = {
@@ -567,18 +572,23 @@ async function checkScheduleConflicts({
     query._id = { $ne: excludeScheduleId };
   }
 
-  // Get all schedules for the same semester
-  const existingSchedules = await Schedule.find(query)
-    .populate({
-      path: 'faculty',
-      select: 'employeeId',
-      populate: { path: 'user', select: 'firstName lastName' }
-    })
-    // `subjectName` matters as well as the code: mentionsNSTP looks at both,
-    // and a subject named "National Service Training Program" under a local
-    // code would otherwise go unrecognised.
-    .populate('subject', 'subjectCode subjectName')
-    .lean();
+  // Get all schedules for the same semester. In a bulk save the caller hands us
+  // the term's schedules once (preExisting) so we don't re-query per class.
+  const existingSchedules = preExisting
+    ? (excludeScheduleId
+        ? preExisting.filter(s => String(s._id) !== String(excludeScheduleId))
+        : preExisting)
+    : await Schedule.find(query)
+        .populate({
+          path: 'faculty',
+          select: 'employeeId',
+          populate: { path: 'user', select: 'firstName lastName' }
+        })
+        // `subjectName` matters as well as the code: mentionsNSTP looks at both,
+        // and a subject named "National Service Training Program" under a local
+        // code would otherwise go unrecognised.
+        .populate('subject', 'subjectCode subjectName')
+        .lean();
 
   // Resolve room ids so the message names the room instead of an id
   const roomsById = await loadRoomsByRawValues([
@@ -671,16 +681,16 @@ async function checkScheduleConflicts({
           ? `${existingSchedule.sectionCode} (${existingSchedule.subject.subjectCode})`
           : existingSchedule.sectionCode;
 
+        // EXCEPTION: NSTP is a combined class where one instructor AND one venue
+        // serve several first-year sections at once, so neither a shared teacher
+        // nor a shared room is a clash. Shared by the faculty and room checks and
+        // with the preparation-gap check above, so they can never disagree.
+        const bothCombinedNSTP = mentionsNSTP({ subject: subjectDoc })
+          && mentionsNSTP(existingSchedule);
+
         // Faculty double-booking (overlap). `existingFacultyId` / `sameFaculty`
         // were resolved above for the preparation-gap check.
         if (sameFaculty) {
-          // EXCEPTION: NSTP is a combined class where one instructor teaches
-          // several sections at once. This used to repeat the test inline
-          // against the raw `subject`; it now shares `mentionsNSTP` with the
-          // preparation-gap check above, so the two can never disagree.
-          const bothCombinedNSTP = mentionsNSTP({ subject: subjectDoc })
-            && mentionsNSTP(existingSchedule);
-
           // Only report conflict if NOT both NSTP (NSTP combined class is allowed)
           if (!bothCombinedNSTP) {
             const name = existingSchedule.faculty?.user
@@ -696,8 +706,8 @@ async function checkScheduleConflicts({
           }
         }
 
-        // Room double-booking
-        if (room && existingSchedule.room && String(existingSchedule.room) === String(room)) {
+        // Room double-booking (combined NSTP may share a venue — see above)
+        if (room && existingSchedule.room && String(existingSchedule.room) === String(room) && !bothCombinedNSTP) {
           add({
             type: 'room',
             message: `Room ${roomLabel(room)} is already used by ${against} at this time`,
@@ -942,6 +952,9 @@ exports.checkConflicts = async (req, res) => {
                   // Faculty conflict. Read ids defensively: populate yields null
                   // when the referenced Faculty was deleted, and `.faculty._id`
                   // on null throws and 500s the whole conflict check.
+                  // Combined NSTP shares one instructor AND one venue across
+                  // sections, so neither is a clash (see mentionsNSTP).
+                  const bothNSTP = mentionsNSTP(schedule1) && mentionsNSTP(schedule2);
                   const f1 = schedule1.faculty?._id || schedule1.faculty;
                   const f2 = schedule2.faculty?._id || schedule2.faculty;
                   if (f1 && f2 && f1.toString() === f2.toString()) {
@@ -968,8 +981,8 @@ exports.checkConflicts = async (req, res) => {
                     }
                   }
 
-                  // Room conflict
-                  if (schedule1.room && schedule2.room && String(schedule1.room) === String(schedule2.room)) {
+                  // Room conflict (combined NSTP may share a venue — see above)
+                  if (schedule1.room && schedule2.room && String(schedule1.room) === String(schedule2.room) && !bothNSTP) {
                     allConflicts.push({
                       type: 'room',
                       message: `Room ${schedule1.roomLabel || schedule1.room} is double-booked`,
@@ -1535,7 +1548,9 @@ exports.bulkCreateSchedules = async (req, res) => {
       }
 
       if (!subjectCache.has(String(row.subject))) {
-        subjectCache.set(String(row.subject), await Subject.findById(row.subject).select('units subjectCode').lean());
+        // subjectName as well: it's passed to checkScheduleConflicts, whose NSTP
+        // detection reads both the code and the name.
+        subjectCache.set(String(row.subject), await Subject.findById(row.subject).select('units subjectCode subjectName').lean());
       }
       const subjectDoc = subjectCache.get(String(row.subject));
       if (!subjectDoc) {
@@ -1593,8 +1608,23 @@ exports.bulkCreateSchedules = async (req, res) => {
     }
 
     // ---------- 2. conflicts against saved rows AND within this batch ----------
+    // Fetch the term's existing schedules ONCE. checkScheduleConflicts used to
+    // re-query and re-populate the whole term for every class, so saving N
+    // classes meant N heavy queries; now it is one.
+    const termOf = offerings[0]?.row;
+    const preExisting = termOf
+      ? await Schedule.find({ academicYear: termOf.academicYear, semester: termOf.semester, isActive: true })
+          .populate({ path: 'faculty', select: 'employeeId', populate: { path: 'user', select: 'firstName lastName' } })
+          .populate('subject', 'subjectCode subjectName')
+          .lean()
+      : [];
+
     for (const item of offerings) {
-      const { row, index, label, existing } = item;
+      const { row, index, label, existing, subjectDoc } = item;
+      // Reuse the shared snapshot only for same-term rows (builder saves are
+      // single-term; anything else falls back to a per-row query).
+      const sameTerm = termOf && row.academicYear === termOf.academicYear
+        && String(row.semester) === String(termOf.semester);
 
       const conflicts = await checkScheduleConflicts({
         subject: row.subject,
@@ -1605,7 +1635,9 @@ exports.bulkCreateSchedules = async (req, res) => {
         academicYear: row.academicYear,
         semester: row.semester,
         // Extending an offering must not clash with itself
-        excludeScheduleId: existing?._id
+        excludeScheduleId: existing?._id,
+        preExisting: sameTerm ? preExisting : null,
+        subjectDoc,
       });
 
       if (conflicts.hasConflict) {

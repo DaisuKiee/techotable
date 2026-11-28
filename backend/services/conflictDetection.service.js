@@ -175,7 +175,9 @@ const detectAllConflicts = async (filter = {}) => {
               const room1 = schedule1.room ? String(schedule1.room) : null;
               const room2 = schedule2.room ? String(schedule2.room) : null;
 
-              if (room1 && room2 && room1 === room2) {
+              // Combined NSTP legitimately shares one venue across sections, the
+              // same way it shares one instructor — not a clash.
+              if (room1 && room2 && room1 === room2 && !bothNSTP) {
                 once(`room-${room1}-${slot1.day}-${slot1.startTime}`, () => ({
                   type: 'ROOM_DOUBLE_BOOKING',
                   severity: 'high',

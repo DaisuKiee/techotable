@@ -119,6 +119,11 @@ class BuiltinSolver {
     const slot8 = this.slots.findIndex(s => s.start === '08:00');
     if (this.yearLevel === 1 && sat >= 0 && slot8 >= 0) this.nstpTarget = sat * this.spd + slot8;
 
+    // First-year NSTP is one combined Saturday-morning class taught by a single
+    // instructor. Policy: force Felix Lucabon. Matched by name so it survives id
+    // changes; -1 when he isn't among the loaded faculty (then NSTP falls back).
+    this.felixIndex = this.faculty.findIndex(f => /lucabon/i.test(String(f?.name || '')));
+
     this.classes = [];
     this.skipped = [];
     this.diagnostics = [];
@@ -214,6 +219,14 @@ class BuiltinSolver {
   }
 
   candidateFaculty(klass) {
+    // First-year NSTP: force Felix Lucabon. NSTP does not consume his load
+    // (see place/remove), so his cap is not a reason to exclude him.
+    if (klass.isNstp) {
+      if (this.felixIndex >= 0) return [this.felixIndex];
+      this.diagnostics.push(
+        `${klass.subject.subject_code}: the NSTP instructor (Lucabon) was not found among the loaded faculty, so another teacher was assigned.`
+      );
+    }
     // Same rule as the Python model: a teacher borrowed from another
     // department ("only_subjects") may only take the subjects they were
     // approved for
@@ -317,11 +330,14 @@ class BuiltinSolver {
       let len = Math.max(1, Math.round((hhmm(row.end_time || row.start_time) - hhmm(row.start_time)) / 60));
       len = Math.min(len, this.spd - s);
       const pos = d * this.spd + s;
-      if (row.faculty_id && facIndex.has(String(row.faculty_id))) {
+      // A saved NSTP is a combined class: it does not hold the teacher or room
+      // exclusively, so another NSTP can share them. Its section time is still
+      // reserved. Mirrors _fixed_intervals_from_existing in the Python model.
+      if (!row.is_nstp && row.faculty_id && facIndex.has(String(row.faculty_id))) {
         mark(`f${facIndex.get(String(row.faculty_id))}`, pos, len);
         markTeaching(`f${facIndex.get(String(row.faculty_id))}`, pos, len);
       }
-      if (row.room_id && roomIndex.has(String(row.room_id))) mark(`r${roomIndex.get(String(row.room_id))}`, pos, len);
+      if (!row.is_nstp && row.room_id && roomIndex.has(String(row.room_id))) mark(`r${roomIndex.get(String(row.room_id))}`, pos, len);
       if (row.section_code) mark(`s${row.section_code}`, pos, len);
     }
 
@@ -444,7 +460,14 @@ class BuiltinSolver {
   }
 
   keysFor(c, f, r) {
-    return [`s${this.classes[c].sectionKey}`, `f${f}`, `r${r}`];
+    const k = this.classes[c];
+    // NSTP is a combined class: one teacher takes every first-year section in
+    // the same Saturday hour, so it must NOT hold the teacher or room as an
+    // exclusive resource (that would make the sections clash with each other).
+    // Only the section's own time is reserved. Mirrors the conflict detector's
+    // combined-NSTP exception.
+    if (k.isNstp) return [`s${k.sectionKey}`];
+    return [`s${k.sectionKey}`, `f${f}`, `r${r}`];
   }
 
   place(c, option) {
@@ -455,7 +478,10 @@ class BuiltinSolver {
         for (let p = pos; p < pos + klass.blocks[b]; p++) arr[p] = c;
       });
     }
-    this.load[option.f] += klass.units;
+    // NSTP is a shared, combined duty: it does not count against the teacher's
+    // load cap (otherwise forcing Felix across many sections/programs would
+    // exceed it and the class could not be placed).
+    if (!klass.isNstp) this.load[option.f] += klass.units;
     this.assign[c] = option;
   }
 
@@ -469,7 +495,7 @@ class BuiltinSolver {
         for (let p = pos; p < pos + klass.blocks[b]; p++) if (arr[p] === c) arr[p] = -1;
       });
     }
-    this.load[option.f] -= klass.units;
+    if (!klass.isNstp) this.load[option.f] -= klass.units;
     this.assign[c] = null;
   }
 
@@ -549,7 +575,7 @@ class BuiltinSolver {
     const sOwner = this.ownerArr(sectionKey);
 
     for (const f of klass.facultyCandidates) {
-      if (this.load[f] + klass.units > this.loadCap[f]) continue;
+      if (!klass.isNstp && this.load[f] + klass.units > this.loadCap[f]) continue;
       const fFixed = this.fixed.get(`f${f}`);
       const fTeach = this.teaching.get(`f${f}`);
       const fOwner = this.ownerArr(`f${f}`);
@@ -572,7 +598,13 @@ class BuiltinSolver {
           let pickCost = Infinity;
           let pickHits = null;
 
-          for (const pos of this.allowedStarts(len)) {
+          // NSTP is force-pinned to Saturday 08:00, bypassing the day-shift
+          // Saturday ban in forbidden_positions (which is why it is not taken
+          // from allowedStarts). Everything else uses the normal legal starts.
+          const startList = klass.isNstp && this.nstpTarget !== null
+            ? [this.nstpTarget]
+            : this.allowedStarts(len);
+          for (const pos of startList) {
             const day = Math.floor(pos / this.spd);
             if (klass.distinctDays && usedDays.has(day)) continue;
 

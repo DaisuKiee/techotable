@@ -104,6 +104,22 @@ function nightForbiddenPositions(days, slots) {
 }
 
 /**
+ * Every grid position that falls on Saturday.
+ *
+ * DAY-shift policy: Saturday is closed to normal classes. Years 2–4 get no
+ * Saturday at all, and first years use it only for NSTP. The solvers enforce
+ * this by treating these positions as forbidden; first-year NSTP is the one
+ * exception — each engine force-pins it to Saturday 08:00 and lets it ignore
+ * this list. Night shift is unaffected (it genuinely teaches on Saturday).
+ */
+function saturdayPositions(days, slots) {
+  const spd = slots.length;
+  const d = days.indexOf('Saturday');
+  if (d < 0) return [];
+  return Array.from({ length: spd }, (_, i) => d * spd + i);
+}
+
+/**
  * A teacher's affinity for a subject, 0-100, from their teaching history.
  *
  * Recency-weighted so someone who taught it last year outranks someone who
@@ -187,7 +203,11 @@ async function loadInputs({ academicYear, semester, program, yearLevel, section,
     academicYear,
     semester,
     isActive: true,
-  }).select('faculty room sectionCode subject timeSlots').lean();
+  }).select('faculty room sectionCode subject timeSlots')
+    // Need the code/name to recognise a saved NSTP: as a combined class it must
+    // not block another NSTP on the same teacher or room (see preparePythonInput).
+    .populate('subject', 'subjectCode subjectName')
+    .lean();
 
   // Units each teacher already carries this term. The cap used to read a
   // stored currentLoad that never changed (it isn't in the Faculty schema, so
@@ -284,7 +304,12 @@ function preparePythonInput(data) {
 
   const SOLVER_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const timeSlots = shift === 'Night' ? generateNightTimeSlots() : generateDayTimeSlots();
-  const forbiddenPositions = shift === 'Night' ? nightForbiddenPositions(SOLVER_DAYS, timeSlots) : [];
+  // Day shift: Saturday is closed to normal classes (years 2–4 get none at all;
+  // first years use it only for NSTP, which each engine force-pins and lets
+  // bypass this list). Night shift keeps Saturday as a real teaching day.
+  const forbiddenPositions = shift === 'Night'
+    ? nightForbiddenPositions(SOLVER_DAYS, timeSlots)
+    : saturdayPositions(SOLVER_DAYS, timeSlots);
   const slotStarts = new Set(timeSlots.map(s => s.start));
   const sectionCodes = new Set(preparedSections.map(s => s.code));
 
@@ -296,9 +321,14 @@ function preparePythonInput(data) {
   const alreadyScheduled = {};
 
   for (const row of existing) {
-    if (sectionCodes.has(row.sectionCode) && row.subject) {
-      (alreadyScheduled[row.sectionCode] ||= []).push(String(row.subject));
+    // `subject` is now populated, so read its id explicitly.
+    const subjId = row.subject && (row.subject._id || row.subject);
+    if (sectionCodes.has(row.sectionCode) && subjId) {
+      (alreadyScheduled[row.sectionCode] ||= []).push(String(subjId));
     }
+    // A saved NSTP is a combined class: it must not block another NSTP on the
+    // same teacher or room, so the engines skip its faculty/room occupancy.
+    const isNstp = /NSTP/i.test(`${row.subject?.subjectCode || ''} ${row.subject?.subjectName || ''}`);
     for (const slot of row.timeSlots || []) {
       if (!slotStarts.has(slot.startTime)) continue;
       preparedExisting.push({
@@ -308,6 +338,7 @@ function preparePythonInput(data) {
         day: slot.day,
         start_time: slot.startTime,
         end_time: slot.endTime,
+        is_nstp: isNstp,
       });
     }
   }
@@ -505,6 +536,8 @@ function findConflicts(input, rawSchedules) {
       meetings.push({
         subject: s.subject?.subject_code,
         subjectName: s.subject?.subject_name,
+        // Combined NSTP legitimately shares a teacher and room across sections.
+        isNstp: /NSTP/i.test(`${s.subject?.subject_code || ''} ${s.subject?.subject_name || ''}`),
         section: s.section_code || s.section,
         facultyId: s.faculty?._id ? String(s.faculty._id) : null,
         facultyName: s.faculty?.name,
@@ -532,10 +565,11 @@ function findConflicts(input, rawSchedules) {
       if (a.section && a.section === b.section) {
         add(a, `Section ${a.section} has ${a.subject} and ${b.subject} at the same time (${when(a)}).`);
       }
-      if (a.facultyId && a.facultyId === b.facultyId) {
+      const bothNstp = a.isNstp && b.isNstp; // combined class: a shared slot is fine
+      if (a.facultyId && a.facultyId === b.facultyId && !bothNstp) {
         add(a, `${a.facultyName} teaches ${a.subject} and ${b.subject} at the same time (${when(a)}).`);
       }
-      if (a.roomId && a.roomId === b.roomId) {
+      if (a.roomId && a.roomId === b.roomId && !bothNstp) {
         add(a, `Room ${a.roomName} hosts ${a.subject} and ${b.subject} at the same time (${when(a)}).`);
       }
     }
@@ -548,10 +582,11 @@ function findConflicts(input, rawSchedules) {
       if (row.section_code && row.section_code === m.section) {
         add(m, `${m.subject} (${when(m)}) clashes with a class section ${m.section} already has.`);
       }
-      if (row.faculty_id && String(row.faculty_id) === m.facultyId) {
+      const bothNstp = m.isNstp && row.is_nstp; // two NSTP = one combined class
+      if (row.faculty_id && String(row.faculty_id) === m.facultyId && !bothNstp) {
         add(m, `${m.facultyName} already teaches another saved class during ${m.subject} (${when(m)}).`);
       }
-      if (row.room_id && String(row.room_id) === m.roomId) {
+      if (row.room_id && String(row.room_id) === m.roomId && !bothNstp) {
         add(m, `Room ${m.roomName} is already booked by a saved class during ${m.subject} (${when(m)}).`);
       }
     }
@@ -569,6 +604,9 @@ function findConflicts(input, rawSchedules) {
   const units = new Map();
   for (const s of rawSchedules || []) {
     if (!s.faculty?._id) continue;
+    // NSTP is a shared combined duty: it does not consume the teacher's load,
+    // so it must not be counted against the cap here.
+    if (/NSTP/i.test(`${s.subject?.subject_code || ''} ${s.subject?.subject_name || ''}`)) continue;
     const id = String(s.faculty._id);
     units.set(id, (units.get(id) || 0) + (parseInt(s.subject?.units, 10) || 3));
   }

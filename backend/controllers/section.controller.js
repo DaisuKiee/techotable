@@ -72,6 +72,30 @@ exports.getAllSections = async (req, res) => {
   }
 };
 
+// @route   GET /api/sections/room-usage
+// @desc    Which room each section uses as its home room, across ALL programs.
+//          Deliberately NOT program-scoped: a program manager or scheduling
+//          officer must see that a room is already another program's home room
+//          so they don't claim it. Only room-occupancy fields are returned -
+//          nothing program-private (no adviser, students or enrolment codes).
+exports.getRoomUsage = async (req, res) => {
+  try {
+    const { academicYear, semester, shift } = req.query;
+    const query = { isActive: true, room: { $ne: null } };
+    if (academicYear) query.academicYear = academicYear;
+    if (semester) query.semester = parseInt(semester);
+    if (shift) query.shift = shift;
+
+    const sections = await Section.find(query)
+      .select('_id room sectionCode program yearLevel shift academicYear semester')
+      .lean();
+
+    res.status(200).json({ success: true, count: sections.length, data: sections });
+  } catch (error) {
+    sendError(res, error, 'Error fetching room usage');
+  }
+};
+
 // @desc    Get section by ID
 // @route   GET /api/sections/:id
 // @access  Private

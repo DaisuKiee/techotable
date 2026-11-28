@@ -73,7 +73,9 @@ const SectionModal = ({ section, faculty, onClose, onSubmit }) => {
     roomAPI.getAll({ status: 'active' })
       .then((res) => setRooms(res.data.data || []))
       .catch((err) => console.error('Failed to load rooms:', err));
-    sectionAPI.getAll({ lightweight: 'true', isActive: 'true' })
+    // Room usage across ALL programs, so a room already taken by another
+    // program's section shows as taken (not just this manager's own program).
+    sectionAPI.getRoomUsage({ isActive: 'true' })
       .then((res) => setOtherSections(res.data.data || []))
       .catch(() => {});
   }, []);

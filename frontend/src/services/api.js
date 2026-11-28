@@ -433,6 +433,9 @@ export const resolveUploadUrl = (fileUrl) => {
 export const sectionAPI = {
   getAll: (params) => api.get('/sections', { params }),
   getAllLightweight: () => api.get('/sections', { params: { lightweight: 'true' } }), // Fast, minimal data
+  // Home-room occupancy across ALL programs (not program-scoped), so the section
+  // modal can show that a room is taken by another program.
+  getRoomUsage: (params) => api.get('/sections/room-usage', { params }),
   getById: (id) => api.get(`/sections/${id}`),
   create: (data) => api.post('/sections', data),
   update: (id, data) => api.put(`/sections/${id}`, data),

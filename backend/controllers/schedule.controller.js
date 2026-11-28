@@ -538,6 +538,9 @@ async function checkScheduleConflicts({
   // doc, so this doesn't re-query and re-populate the whole term for every class.
   preExisting = null,
   subjectDoc: subjectDocArg = null,
+  // A Map<roomId, roomDoc> built once for the whole batch, so the room-label
+  // lookup and the room's own active/unavailable check don't re-query per class.
+  preRooms = null,
 }) {
   const conflicts = {
     hasConflict: false,
@@ -590,8 +593,9 @@ async function checkScheduleConflicts({
         .populate('subject', 'subjectCode subjectName')
         .lean();
 
-  // Resolve room ids so the message names the room instead of an id
-  const roomsById = await loadRoomsByRawValues([
+  // Resolve room ids so the message names the room instead of an id. In a bulk
+  // save the caller passes a prebuilt map so we don't query rooms per class.
+  const roomsById = preRooms || await loadRoomsByRawValues([
     room,
     ...existingSchedules.map(s => s.room)
   ]);
@@ -607,10 +611,13 @@ async function checkScheduleConflicts({
     conflicts.details.push(detail);
   };
 
-  // The room itself: deactivated, or blocked at this time (maintenance, events)
-  const roomDoc = looksLikeObjectId(String(room || ''))
-    ? await Room.findById(room).select('roomCode isActive unavailableTimeSlots').lean()
-    : null;
+  // The room itself: deactivated, or blocked at this time (maintenance, events).
+  // From the prebuilt map in a bulk save, else a direct lookup.
+  const roomDoc = !looksLikeObjectId(String(room || ''))
+    ? null
+    : preRooms
+      ? (preRooms.get(String(room)) || null)
+      : await Room.findById(room).select('roomCode isActive unavailableTimeSlots').lean();
   if (roomDoc && roomDoc.isActive === false) {
     add({
       type: 'room',
@@ -1579,6 +1586,22 @@ exports.bulkCreateSchedules = async (req, res) => {
     );
     errors.push(...groupErrors);
 
+    // Which (subject, section) offerings already exist this term — fetched once,
+    // so a fresh save doesn't run a findOne per class only to get null back.
+    const term0 = prepared[0]?.row;
+    const sectionCodes = [...new Set(prepared.map((p) => String(p.row.sectionCode || '').toUpperCase()).filter(Boolean))];
+    const existingKeys = new Set();
+    if (term0 && sectionCodes.length) {
+      const saved = await Schedule.find({
+        sectionCode: { $in: sectionCodes },
+        academicYear: term0.academicYear,
+        semester: term0.semester,
+        isActive: true,
+      }).select('subject sectionCode').lean();
+      saved.forEach((s) => existingKeys.add(`${String(s.subject)}|${String(s.sectionCode || '').toUpperCase()}`));
+    }
+    const offeringKey = (row) => `${String(row.subject?._id || row.subject)}|${String(row.sectionCode || '').toUpperCase()}`;
+
     const offerings = [];
     for (const group of groups) {
       const row = group.merged;
@@ -1587,8 +1610,13 @@ exports.bulkCreateSchedules = async (req, res) => {
       const subjectDoc = subjectCache.get(String(row.subject));
 
       // The offering may already be saved - a later drop extends it rather than
-      // starting a second copy of the same class.
-      const existing = await findExistingOffering(row);
+      // starting a second copy. Only hit the DB when the prefetch says one
+      // exists (or the row is in a different term than the prefetch covered).
+      const sameTerm = term0 && row.academicYear === term0.academicYear
+        && String(row.semester) === String(term0.semester);
+      const existing = (sameTerm && !existingKeys.has(offeringKey(row)))
+        ? null
+        : await findExistingOffering(row);
 
       if (existing) {
         const sameFaculty = String(existing.faculty) === String(row.faculty);
@@ -1612,12 +1640,18 @@ exports.bulkCreateSchedules = async (req, res) => {
     // re-query and re-populate the whole term for every class, so saving N
     // classes meant N heavy queries; now it is one.
     const termOf = offerings[0]?.row;
-    const preExisting = termOf
-      ? await Schedule.find({ academicYear: termOf.academicYear, semester: termOf.semester, isActive: true })
-          .populate({ path: 'faculty', select: 'employeeId', populate: { path: 'user', select: 'firstName lastName' } })
-          .populate('subject', 'subjectCode subjectName')
-          .lean()
-      : [];
+    const [preExisting, roomDocs] = await Promise.all([
+      termOf
+        ? Schedule.find({ academicYear: termOf.academicYear, semester: termOf.semester, isActive: true })
+            .populate({ path: 'faculty', select: 'employeeId', populate: { path: 'user', select: 'firstName lastName' } })
+            .populate('subject', 'subjectCode subjectName')
+            .lean()
+        : [],
+      // All rooms once, with the fields both the label lookup and the active/
+      // unavailable check need, so checkScheduleConflicts queries no rooms.
+      Room.find({}).select('roomCode roomName building capacity roomType isActive unavailableTimeSlots').lean(),
+    ]);
+    const preRooms = new Map(roomDocs.map((r) => [String(r._id), r]));
 
     for (const item of offerings) {
       const { row, index, label, existing, subjectDoc } = item;
@@ -1638,6 +1672,7 @@ exports.bulkCreateSchedules = async (req, res) => {
         excludeScheduleId: existing?._id,
         preExisting: sameTerm ? preExisting : null,
         subjectDoc,
+        preRooms,
       });
 
       if (conflicts.hasConflict) {

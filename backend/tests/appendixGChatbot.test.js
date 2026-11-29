@@ -184,22 +184,28 @@ describe('Appendix G — Table 40 Unit Testing (chatbot RAG and guards)', () => 
     expect(res.body.metadata.contextLoaded).toBe(false);
     expect(aiCalls).toHaveLength(1);
 
-    // The decisive assertion: the context handed to the model is empty.
+    // The decisive assertion: the shared RAG context handed to the model is
+    // empty. Help-desk mode loads no system-wide records; the only data a
+    // student can get is their OWN schedule, injected into the prompt text (not
+    // this context object), so nobody else's data can leak through.
     expect(recordsInContext(aiCalls[0]).total).toBe(0);
     expect(aiCalls[0].context).toEqual({});
 
-    // And it was asked in help-desk mode.
+    // And it was asked in help-desk mode, which forbids any other data.
     expect(aiCalls[0].options.systemPrompt).toMatch(/B-LO/);
-    expect(aiCalls[0].options.systemPrompt).toMatch(/NO access to any records/i);
+    expect(aiCalls[0].options.systemPrompt).toMatch(/NO access to any other data/i);
   });
 
-  test('UT-22a a faculty question is also answered without records', async () => {
+  test('UT-22a a faculty question loads no system-wide records (only their own schedule)', async () => {
     const token = await login(emails.bsitteacher);
     const res = await chat(token, 'Where do I upload a handout for my class?');
 
     expect(res.status).toBe(200);
     expect(res.body.metadata.contextLoaded).toBe(false);
+    // No shared RAG records; only the teacher's own schedule may be in the prompt.
     expect(recordsInContext(aiCalls[0]).total).toBe(0);
+    expect(aiCalls[0].context).toEqual({});
+    expect(aiCalls[0].options.systemPrompt).toMatch(/NO access to any other data/i);
   });
 
   test('UT-23 a student data probe is refused before the model is reached', async () => {

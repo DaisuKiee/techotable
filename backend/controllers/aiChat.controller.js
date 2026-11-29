@@ -15,6 +15,7 @@ const {
   formatAcademicYear,
 } = require('../utils/teachingExperience');
 const { getFacultyLoads, EMPTY_LOAD } = require('../utils/facultyLoad');
+const { attachScheduleRoomLabels } = require('../utils/roomLabel');
 const { sendError } = require('../middleware/error.middleware');
 const helpAssistant = require('../services/helpAssistant.service');
 const { searchClause, escapeRegex } = require('../utils/safeQuery');
@@ -61,7 +62,74 @@ exports.invalidateRAGContextCache = invalidateRAGContextCache;
  * Returns { reply } for a fixed answer (limit hit or data request), or
  * { options, history } to ask the AI in help mode.
  */
-const prepareHelpMode = (req, message, conversationHistory) => {
+/**
+ * The requesting user's OWN published schedule — a faculty's own classes, a
+ * student's section (or joined classes for an irregular). This is only ever
+ * their own data, the same rows their My Schedule page shows, so B-LO can answer
+ * "what's my Monday?" without exposing anyone else's records. Drafts excluded.
+ */
+const loadOwnSchedule = async (user) => {
+  const query = { isActive: true, status: { $ne: 'draft' } };
+  if (user.role === 'faculty') {
+    const fac = await Faculty.findOne({ user: user._id }).select('_id').lean();
+    if (!fac) return [];
+    query.faculty = fac._id;
+  } else {
+    const student = await Student.findOne({ user: user._id })
+      .select('studentType sectionCode enrolledClasses').lean();
+    if (!student) return [];
+    if (student.studentType === 'irregular') {
+      const spaces = await ClassSpace.find({ _id: { $in: student.enrolledClasses || [] } })
+        .select('schedule').lean();
+      query._id = { $in: spaces.map((sp) => sp.schedule).filter(Boolean) };
+    } else {
+      query.sectionCode = student.sectionCode || '__none__';
+    }
+  }
+  const rows = await Schedule.find(query)
+    .populate('subject', 'subjectCode subjectName')
+    .populate({ path: 'faculty', select: 'employeeId', populate: { path: 'user', select: 'firstName lastName' } })
+    .select('sectionCode subject faculty room timeSlots').lean();
+  await attachScheduleRoomLabels(rows);
+  return rows;
+};
+
+const DAY_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+/** Compact, per-day text of the user's own schedule for the help prompt, with
+ *  today's date (Manila time) so B-LO can answer "today" correctly. */
+const formatOwnSchedule = (rows, role) => {
+  const dateStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+  }).format(new Date());
+  if (!rows || !rows.length) return null;
+
+  const byDay = {};
+  for (const r of rows) {
+    const subj = r.subject
+      ? `${r.subject.subjectCode}${r.subject.subjectName ? ` ${r.subject.subjectName}` : ''}`
+      : 'Class';
+    const room = r.roomLabel || 'TBA';
+    const tail = role === 'faculty'
+      ? (r.sectionCode ? ` — Section ${r.sectionCode}` : '')
+      : (r.faculty?.user ? ` — ${r.faculty.user.firstName} ${r.faculty.user.lastName}` : '');
+    for (const ts of r.timeSlots || []) {
+      (byDay[ts.day] ||= []).push({
+        start: String(ts.startTime || ''),
+        text: `${ts.startTime}-${ts.endTime} ${subj} (${room})${tail}`,
+      });
+    }
+  }
+  const lines = [`Today is ${dateStr}.`];
+  for (const day of DAY_ORDER) {
+    if (!byDay[day]) continue;
+    byDay[day].sort((a, b) => a.start.localeCompare(b.start));
+    lines.push(`${day}: ${byDay[day].map((x) => x.text).join('; ')}`);
+  }
+  return lines.join('\n');
+};
+
+const prepareHelpMode = async (req, message, conversationHistory) => {
   const role = req.user.role === 'faculty' ? 'faculty' : 'student';
   const limit = helpAssistant.checkLimit(req.user._id);
   if (!limit.ok) return { reply: limit.message, limited: true };
@@ -69,8 +137,17 @@ const prepareHelpMode = (req, message, conversationHistory) => {
     return { reply: `Please keep your question under ${helpAssistant.MAX_LENGTH} characters.` };
   }
   if (helpAssistant.isDataProbe(message)) return { reply: helpAssistant.dataWarning(role), guarded: true };
+
+  // The user's OWN schedule, so B-LO can answer "my classes today / on Monday".
+  let ownSchedule = null;
+  try {
+    ownSchedule = formatOwnSchedule(await loadOwnSchedule(req.user), role);
+  } catch (err) {
+    console.error('Could not load own schedule for help mode:', err.message);
+  }
+
   return {
-    options: { systemPrompt: helpAssistant.buildHelpPrompt(role, req.user.firstName), temperature: 0.3 },
+    options: { systemPrompt: helpAssistant.buildHelpPrompt(role, req.user.firstName, ownSchedule), temperature: 0.3 },
     history: (Array.isArray(conversationHistory) ? conversationHistory : []).slice(-helpAssistant.HISTORY_LIMIT),
   };
 };
@@ -484,7 +561,7 @@ exports.sendChatMessageStream = async (req, res) => {
 
     if (!isStaff(req.user)) {
       // Help-desk mode: no records are loaded at all
-      const help = prepareHelpMode(req, message, conversationHistory);
+      const help = await prepareHelpMode(req, message, conversationHistory);
       if (help.reply) {
         res.write(`data: ${JSON.stringify({ type: 'chunk', content: help.reply })}\n\n`);
         res.write(`data: ${JSON.stringify({ type: 'done', metadata: { guarded: !!help.guarded, limited: !!help.limited } })}\n\n`);
@@ -558,7 +635,7 @@ exports.sendChatMessage = async (req, res) => {
     let aiOptions = {};
 
     if (!isStaff(req.user)) {
-      const help = prepareHelpMode(req, message, conversationHistory);
+      const help = await prepareHelpMode(req, message, conversationHistory);
       if (help.reply) {
         return res.status(help.limited ? 429 : 200).json({ success: !help.limited, message: help.reply, metadata: { guarded: !!help.guarded } });
       }
@@ -759,3 +836,6 @@ exports.getQuickHelp = async (req, res) => {
     return sendError(res, error, 'Failed to retrieve help information');
   }
 };
+
+// Exported for tests: build the requesting user's own-schedule context.
+exports.__test__ = { loadOwnSchedule, formatOwnSchedule };

@@ -24,6 +24,18 @@ const LAB_ROOM_TYPES = new Set(['Laboratory', 'Computer Lab', 'Workshop']);
 const PREP_GAP_MINUTES = 60;
 
 /**
+ * The specific reason a save/move was refused. The server returns
+ * `conflicts: [{ message }]` with the real cause (room taken, instructor busy,
+ * section double-booked); surface that instead of the generic "Schedule
+ * conflicts detected", so the grid doesn't just say no without saying why.
+ */
+const conflictReason = (error, fallback) => {
+  const data = error?.response?.data;
+  const first = Array.isArray(data?.conflicts) ? data.conflicts[0]?.message : null;
+  return first || data?.message || fallback;
+};
+
+/**
  * The room a class dropped for a section should start in.
  *
  *  1. The section's home room, when one is set and active - for EVERY subject,
@@ -514,7 +526,7 @@ const ScheduleBuilder = ({
       ));
     } catch (error) {
       console.error('Failed to move schedule:', error);
-      toast.error(error.response?.data?.message || 'Failed to move schedule');
+      toast.error(conflictReason(error, 'Failed to move schedule'));
     }
   }, [savedSchedules, resolveRange]);
 
@@ -732,7 +744,36 @@ const ScheduleBuilder = ({
           : Promise.resolve(null),
       ]);
 
-      setSavedSchedules(res.data.data || []);
+      const saved = res.data.data || [];
+      setSavedSchedules(saved);
+
+      // Reflect the faculty already on saved classes in the sidebar, so a class
+      // that's placed with an instructor shows it instead of "Assign faculty
+      // first". Only fills gaps — an unsaved in-session pick is never clobbered.
+      setSubjectFaculty(prev => {
+        const next = { ...prev };
+        for (const s of saved) {
+          const subjId = s.subject?._id || s.subject;
+          const facId = s.faculty?._id || s.faculty;
+          if (subjId && facId && !next[String(subjId)]) next[String(subjId)] = String(facId);
+        }
+        return next;
+      });
+      // Remember names of saved faculty who aren't in this program's list (e.g.
+      // borrowed from another department) so facultyName() can show them.
+      setBorrowedNames(prev => {
+        const next = { ...prev };
+        for (const s of saved) {
+          const facId = String(s.faculty?._id || s.faculty || '');
+          const u = s.faculty?.user;
+          if (facId && u && !next[facId]) {
+            const name = `${u.firstName || ''} ${u.lastName || ''}`.trim();
+            if (name) next[facId] = name;
+          }
+        }
+        return next;
+      });
+
       if (needRefs) {
         const [subRes, facRes, roomRes] = refs;
         setSubjects(subRes.data.data || []);
@@ -749,7 +790,8 @@ const ScheduleBuilder = ({
       // which are exactly the moments a cached faculty schedule goes stale -
       // without this, a class saved moments ago is missing from the preview and
       // a real clash shows green.
-      [...new Set(Object.values(subjectFaculty).filter(Boolean))]
+      const savedFacultyIds = saved.map(s => String(s.faculty?._id || s.faculty || '')).filter(Boolean);
+      [...new Set([...Object.values(subjectFaculty).filter(Boolean), ...savedFacultyIds])]
         .forEach(id => loadFacultySchedule(id));
     } catch (err) {
       console.error('Load data error:', err);
@@ -847,11 +889,15 @@ const ScheduleBuilder = ({
   };
 
   /** Begin moving a card already on the grid (pending or saved). */
-  const handleCardDragStart = (e, { kind, id, hours, facultyId, code }) => {
+  const handleCardDragStart = (e, { kind, id, hours, facultyId, roomId, code }) => {
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('kind', kind);
     e.dataTransfer.setData(kind === 'pending' ? 'pendingId' : 'scheduleId', String(id));
-    setDrag({ kind, id: String(id), hours, facultyId: facultyId || null, code });
+    // The room this card uses: load its usage so the hover can warn if the new
+    // slot is already taken in that room by another section. Without this, a
+    // card move skipped the room check and a green-looking slot failed on save.
+    if (roomId && !roomSchedules[String(roomId)]) loadRoomSchedule(String(roomId));
+    setDrag({ kind, id: String(id), hours, facultyId: facultyId || null, roomId: roomId ? String(roomId) : null, code });
     setDragChip(e, code || 'Class', hours);
   };
 
@@ -1327,7 +1373,7 @@ const ScheduleBuilder = ({
       await refreshRoomSchedules();
       onAssignmentChange?.();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save');
+      toast.error(conflictReason(err, 'Failed to save'));
     } finally {
       setSaving(false);
     }
@@ -1359,7 +1405,7 @@ const ScheduleBuilder = ({
       onAssignmentChange?.();
     } catch (err) {
       console.error('Update error:', err);
-      toast.error(err.response?.data?.message || 'Failed to update schedule');
+      toast.error(conflictReason(err, 'Failed to update schedule'));
     } finally {
       setSaving(false);
     }
@@ -2273,6 +2319,7 @@ const ScheduleBuilder = ({
                                       id: sched._id,
                                       hours: duration,
                                       facultyId: sched.faculty?._id || sched.faculty,
+                                      roomId: sched.room,
                                       code,
                                     })}
                                     onDragEnd={handleDragEnd}
@@ -2324,6 +2371,7 @@ const ScheduleBuilder = ({
                                       id: ps.tempId,
                                       hours,
                                       facultyId: typeof ps.faculty === 'object' ? ps.faculty?._id : ps.faculty,
+                                      roomId: typeof ps.room === 'object' ? ps.room?._id : ps.room,
                                       code,
                                     })}
                                     onDragEnd={handleDragEnd}

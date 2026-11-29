@@ -77,7 +77,8 @@ const FacultySignupPage = () => {
     confirmPassword: '',
     department: '',
     qualification: '',
-    specialization: ''
+    specialization: '',
+    employmentType: 'Regular'
   });
 
   // The server checks the signed invite. The expiry used to be computed in
@@ -145,6 +146,7 @@ const FacultySignupPage = () => {
         department: formData.department.trim(),
         qualification: formData.qualification.trim(),
         specialization: formData.specialization.trim(),
+        employmentType: formData.employmentType,
         invite
       });
       setDone(true);
@@ -251,6 +253,16 @@ const FacultySignupPage = () => {
             <option value="Other">Other</option>
           </AuthField>
           <AuthField label="Highest qualification" icon={GraduationCap} placeholder="MS in Information Technology" {...field('qualification')} />
+          <AuthField
+            label="Employment type"
+            icon={Clock}
+            as="select"
+            hint="Regular (full load) or part-time. The scheduling office can adjust this."
+            {...field('employmentType')}
+          >
+            <option value="Regular">Regular (full-time)</option>
+            <option value="Part-time">Part-time</option>
+          </AuthField>
           <AuthField
             label="Specialization (optional)"
             icon={BookOpen}

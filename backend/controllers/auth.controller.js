@@ -957,7 +957,7 @@ exports.checkFacultyInvite = async (req, res) => {
 
 exports.facultySignup = async (req, res) => {
   try {
-    const { name, email, password, department, qualification, specialization, invite } = req.body;
+    const { name, email, password, department, qualification, specialization, employmentType, invite } = req.body;
 
     const access = await readFacultyInvite(invite);
     if (!access.ok) {
@@ -980,6 +980,11 @@ exports.facultySignup = async (req, res) => {
         message: `Department must be one of: ${FACULTY_DEPARTMENTS.join(', ')}`
       });
     }
+
+    // Employment type is the applicant's own declaration (Regular / Part-time);
+    // fall back to Regular if missing or unrecognised.
+    const EMPLOYMENT_TYPES = ['Regular', 'Part-time'];
+    const empType = EMPLOYMENT_TYPES.includes(employmentType) ? employmentType : 'Regular';
 
     // Check if user already exists
     const existingUser = await User.findOne({ email: email.toLowerCase() });
@@ -1043,6 +1048,9 @@ exports.facultySignup = async (req, res) => {
         }],
         specializations: String(specialization || '')
           .split(',').map((x) => x.trim()).filter(Boolean),
+        // Applicant's declared employment type (Regular / Part-time). The
+        // scheduling office can correct it on approval.
+        employmentType: empType,
         // The program whose link they used
         programs: access.program ? [access.program] : [],
         isActive: false // Inactive until approved

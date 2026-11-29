@@ -215,7 +215,49 @@ async function loadInputs({ academicYear, semester, program, yearLevel, section,
   // section could pile classes onto the same teacher past their limit.
   const loads = await getFacultyLoads({ academicYear, semester });
 
-  return { subjects, facultyDocs, rooms, sections, existing, loads, guestOnly };
+  // Borrow pool: teachers from OTHER programs who can fill a gap when this
+  // program's own faculty can't cover a subject. They are a LAST RESORT —
+  // runSolver only folds them in on a retry after the in-program solve fails, so
+  // normal runs never see them; and both engines penalise a borrowed assignment
+  // heavily, so one is used only where no in-program teacher can be placed. A
+  // teacher qualifies for the pool if they are idle (no teaching load yet this
+  // term) OR have taught one of these exact subjects in another program. Idle
+  // teachers are prioritised over experienced ones (the user's rule: spread work
+  // to those who haven't taught any); the solver only ever borrows someone who
+  // is genuinely free at the time, because their classes in other programs
+  // already count as busy blocks.
+  const loadedIds = new Set(facultyDocs.map(f => String(f._id)));
+  const outside = await Faculty.find({
+    isActive: true,
+    _id: { $nin: [...loadedIds] },
+  }).populate('user', 'firstName lastName').lean();
+  // Cap idle borrows so the retry's model stays small. Experienced teachers (a
+  // precise, usually tiny set) are always kept; idle teachers are a broad pool,
+  // so only the first few are added as general-purpose fill-ins.
+  const MAX_IDLE_BORROW = 8;
+  const allSubjectIds = subjects.map(s => String(s._id));
+  const borrowDocs = [];
+  const borrowOnly = new Map(); // facultyId -> Set(subjectId) they may be borrowed for
+  let idleAdded = 0;
+  for (const fac of outside) {
+    const id = String(fac._id);
+    const idle = (loads.get(id)?.units || 0) === 0;
+    const expSubjectIds = subjects
+      .filter(subj => experienceScore(fac, { subjectCode: subj.subjectCode, subjectName: subj.subjectName }) > 0)
+      .map(subj => String(subj._id));
+    if (expSubjectIds.length === 0) {
+      // Purely idle (no relevant experience): a general fill-in, but capped.
+      if (!idle || idleAdded >= MAX_IDLE_BORROW) continue;
+      idleAdded += 1;
+      borrowOnly.set(id, new Set(allSubjectIds));
+    } else {
+      // Experienced in some subjects: eligible for those; idle ones can fill any gap.
+      borrowOnly.set(id, new Set(idle ? allSubjectIds : expSubjectIds));
+    }
+    borrowDocs.push(fac);
+  }
+
+  return { subjects, facultyDocs, rooms, sections, existing, loads, guestOnly, borrowDocs, borrowOnly };
 }
 
 /**
@@ -224,6 +266,7 @@ async function loadInputs({ academicYear, semester, program, yearLevel, section,
 function preparePythonInput(data) {
   const {
     subjects, facultyDocs, rooms, sections, existing, loads, guestOnly,
+    borrowDocs, borrowOnly,
     section, timeLimit, shift, academicYear, semester, program, yearLevel, weights, thorough,
     minPrepGap,
   } = data;
@@ -241,14 +284,16 @@ function preparePythonInput(data) {
     year_level: subj.yearLevel,
   }));
 
-  const preparedFaculty = facultyDocs.map(fac => {
+  // Shape one Faculty doc into the solver's faculty entry. `onlySubjects`
+  // restricts a borrowed/guest teacher to specific subjects; `borrowed` marks a
+  // last-resort cross-program teacher so both engines penalise using them.
+  const toPreparedFaculty = (fac, { onlySubjects = null, borrowed = false } = {}) => {
     // subject id -> 0-100 affinity, consumed by the solver's objective
     const experience = {};
     for (const subj of subjects) {
       const score = experienceScore(fac, subj);
       if (score > 0) experience[subj._id.toString()] = score;
     }
-
     return {
       _id: fac._id.toString(),
       employee_id: fac.employeeId,
@@ -266,10 +311,23 @@ function preparePythonInput(data) {
         day: u.day, start: u.startTime, end: u.endTime,
       })),
       experience,
-      // Borrowed from another department: only for these subjects
-      ...(guestOnly?.has(String(fac._id)) ? { only_subjects: [...guestOnly.get(String(fac._id))] } : {}),
+      // Borrowed/guest teacher: only a candidate for these subjects
+      ...(onlySubjects ? { only_subjects: onlySubjects } : {}),
+      ...(borrowed ? { is_borrowed: true } : {}),
     };
-  });
+  };
+
+  const preparedFaculty = facultyDocs.map(fac => toPreparedFaculty(fac, {
+    onlySubjects: guestOnly?.has(String(fac._id)) ? [...guestOnly.get(String(fac._id))] : null,
+  }));
+
+  // Last-resort cross-program teachers, folded into `faculty` below. Marked
+  // is_borrowed so both engines penalise them heavily; a borrow only surfaces
+  // where no in-program teacher can be placed, so normal runs are unchanged.
+  const preparedBorrow = (borrowDocs || []).map(fac => toPreparedFaculty(fac, {
+    onlySubjects: [...(borrowOnly?.get(String(fac._id)) || [])],
+    borrowed: true,
+  }));
 
   const preparedRooms = rooms.map(room => ({
     _id: room._id.toString(),
@@ -346,6 +404,10 @@ function preparePythonInput(data) {
   return {
     subjects: preparedSubjects,
     faculty: preparedFaculty,
+    // Last-resort cross-program teachers. Kept OUT of the base solve so normal
+    // runs are identical and never slowed; runSolver folds them in only on a
+    // retry, and only when the failure is a teacher shortage borrowing can fix.
+    borrow_faculty: preparedBorrow,
     rooms: preparedRooms,
     sections: preparedSections,
     existing: preparedExisting,
@@ -903,6 +965,21 @@ async function solveWithEngine(pythonInput, engine, timeLimit) {
 }
 
 /**
+ * Would borrowing a teacher from another program plausibly rescue this failure?
+ * Yes for a teacher shortage ("no eligible teacher has load left") and for an
+ * unexplained engine time-out (CP-SAT UNKNOWN). No for a pure room/time wall
+ * ("the week is too full", "no room is available") — there, no teacher helps,
+ * so the slow extra solve is skipped and the section fails fast with advice.
+ */
+function borrowCouldHelp(result) {
+  const text = [result?.error, ...(result?.blockers || [])].filter(Boolean).join(' ');
+  if (!text) return true; // no detail (e.g. CP-SAT UNKNOWN): worth a try
+  const teacherShort = /eligible teacher|units of load left|raise a load limit|qualified teacher/i.test(text);
+  const capacityWall = /too full|class-hours|teaching hours|night shift|no .*room (is )?available/i.test(text);
+  return teacherShort || !capacityWall;
+}
+
+/**
  * Build and solve, without touching the database.
  * @returns {Promise<{result, schedules, inputs}>}
  */
@@ -972,6 +1049,47 @@ async function runSolver(params) {
     }
   }
 
+  // Last resort: if the program's own teachers still can't cover a subject, fold
+  // in teachers borrowed from other programs and solve once more. They are left
+  // out of every attempt above, so a normal run is never enlarged or slowed —
+  // this only runs on a failure that borrowing could actually fix (a teacher
+  // shortage, not a room/time wall, where no teacher would help). Both engines
+  // penalise a borrowed assignment heavily, so one is used only where needed.
+  const borrowFaculty = pythonInput.borrow_faculty || [];
+  if (!solved.result.success && borrowFaculty.length && borrowCouldHelp(solved.result)) {
+    const withBorrow = { ...activeInput, faculty: [...activeInput.faculty, ...borrowFaculty] };
+    const retry = await solveWithEngine(withBorrow, engine, timeLimit);
+    if (retry.result.success) {
+      solved = retry;
+      activeInput = withBorrow;
+    }
+  }
+
+  // When a borrowed teacher was used, say so plainly so the scheduling officer
+  // can see which assignments crossed program lines and review them.
+  const borrowNotes = [];
+  const borrowIds = new Set((activeInput.faculty || []).filter(f => f.is_borrowed).map(f => String(f._id)));
+  if (solved.result.success && borrowIds.size) {
+    const nameById = new Map((activeInput.faculty || []).map(f => [String(f._id), f.name]));
+    const seen = new Set();
+    for (const s of solved.result.schedules || []) {
+      const fid = String(s.faculty?._id || s.faculty_id || s.faculty || '');
+      if (!borrowIds.has(fid)) continue;
+      const code = s.subject?.subject_code || s.subject_code || s.subject || 'A subject';
+      const key = `${fid}|${code}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      borrowNotes.push(
+        `${code}: no ${program} teacher was free, so ${nameById.get(fid) || 'a teacher'} `
+        + 'was borrowed from another program (they are free at that time).'
+      );
+    }
+    if (borrowNotes.length) {
+      solved.result.diagnostics = [...(solved.result.diagnostics || []), ...borrowNotes];
+    }
+  }
+  const borrowed = borrowNotes.length > 0;
+
   const { result } = solved;
   const schedules = transformOptimizedSchedule(result, {
     academicYear, semester, program, yearLevel, shift,
@@ -985,6 +1103,8 @@ async function runSolver(params) {
     fellBack: !!solved.fellBack,
     relaxedPrepGap,
     requestedPrepGap: Number(pythonInput.options?.min_prep_gap) || 0,
+    borrowedFaculty: borrowed,
+    borrowNotes,
   };
 }
 
@@ -1230,6 +1350,7 @@ module.exports = {
   previewWithORTools,
   checkORToolsAvailability,
   // exported for tests
+  loadInputs,
   preparePythonInput,
   transformOptimizedSchedule,
   experienceScore,

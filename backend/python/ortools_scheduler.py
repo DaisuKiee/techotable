@@ -91,6 +91,13 @@ DEFAULT_WEIGHTS = {
     'balance': 40,      # penalty per unit of the busiest teacher's load
     'compact': 1,       # penalty per timeline position, nudges classes earlier
     'prefer_8am': 50,   # penalty for starting at 7:00 AM unless schedule is loaded
+    # A teacher borrowed from another program is a last resort: bigger than any
+    # experience/qualification bonus, so an in-program teacher is always
+    # preferred when one can be placed.
+    'borrow': 5000,
+    # Among borrowed teachers, prefer idle ones (no load yet) over
+    # experienced-but-busy ones; bigger than the largest experience bonus.
+    'idle': 1500,
 }
 
 
@@ -751,6 +758,13 @@ class TimetableOptimizer:
                     r in s or s in r for r in required for s in specs
                 ):
                     terms.append(var * self.weights['qualified'])
+
+                # Last-resort cross-program teacher: heavily penalise using one,
+                # but prefer the idle ones. Mirrors builtinSolver.service.js.
+                if f.get('is_borrowed'):
+                    terms.append(var * -self.weights['borrow'])
+                    if _load_units(f) == 0:
+                        terms.append(var * self.weights['idle'])
 
         # Real load balancing. The previous "objective 1" was an empty loop, so
         # nothing stopped one teacher absorbing every subject.

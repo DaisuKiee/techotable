@@ -42,6 +42,15 @@ const DEFAULT_WEIGHTS = {
   balance: 40,
   compact: 1,
   prefer_8am: 50,
+  // A teacher borrowed from another program is a last resort: this penalty is
+  // larger than any experience/qualification bonus, so an in-program teacher is
+  // always preferred when one can be placed. Borrows surface only where the own
+  // pool can't cover a subject.
+  borrow: 5000,
+  // Among borrowed teachers, strongly prefer idle ones (no load yet this term)
+  // over experienced-but-busy ones. Bigger than the largest experience bonus
+  // (100 * experience + qualified = 1300), so "haven't taught any" wins.
+  idle: 1500,
 };
 const NSTP_MISS_PENALTY = 1000;
 
@@ -423,7 +432,14 @@ class BuiltinSolver {
         const specs = (f.specializations || []).map(s => String(s).toLowerCase());
         const qualified = required.length > 0
           && required.some(r => specs.some(s => r.includes(s) || s.includes(r)));
-        return [fi, exp * this.weights.experience + (qualified ? this.weights.qualified : 0)];
+        let score = exp * this.weights.experience + (qualified ? this.weights.qualified : 0);
+        // Last-resort cross-program teacher: heavily penalise, but prefer the
+        // idle ones. Mirrors the objective in ortools_scheduler.py.
+        if (f.is_borrowed) {
+          score -= this.weights.borrow;
+          if (loadUnits(f) === 0) score += this.weights.idle;
+        }
+        return [fi, score];
       }));
     }
   }

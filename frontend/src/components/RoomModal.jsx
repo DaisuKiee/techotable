@@ -41,8 +41,12 @@ const validate = (f, takenCodes) => {
   if (!f.building.trim()) errors.building = 'Enter the building';
   const floor = Number(f.floor);
   if (!Number.isInteger(floor) || floor < 1 || floor > 30) errors.floor = '1 to 30';
-  const cap = Number(f.capacity);
-  if (!Number.isInteger(cap) || cap < 1 || cap > MAX_CAPACITY) errors.capacity = `A whole number from 1 to ${MAX_CAPACITY}`;
+  // A venue (the OVAL, the gym) has no fixed seat count — it holds everyone — so
+  // seats aren't required for it.
+  if (f.roomType !== 'Venue') {
+    const cap = Number(f.capacity);
+    if (!Number.isInteger(cap) || cap < 1 || cap > MAX_CAPACITY) errors.capacity = `A whole number from 1 to ${MAX_CAPACITY}`;
+  }
 
   f.equipment.forEach((eq, i) => {
     if (eq.name.trim() && (!Number.isInteger(Number(eq.quantity)) || Number(eq.quantity) < 1)) errors[`equipment.${i}`] = 'Quantity must be at least 1';
@@ -135,6 +139,7 @@ const RoomModal = ({ mode, room, rooms = [], suggestedCode = '', onClose }) => {
 
   const isLab = LAB_ROOM_TYPES.has(form.roomType);
   const wasLab = editing && LAB_ROOM_TYPES.has(room?.roomType);
+  const isVenue = form.roomType === 'Venue';
 
   const submit = async (e) => {
     e.preventDefault();
@@ -148,7 +153,8 @@ const RoomModal = ({ mode, room, rooms = [], suggestedCode = '', onClose }) => {
       ...form,
       roomCode: form.roomCode.trim().toUpperCase(),
       floor: Number(form.floor),
-      capacity: Number(form.capacity),
+      // Venues hold everyone; store the max so capacity never limits NSTP.
+      capacity: isVenue ? MAX_CAPACITY : Number(form.capacity),
       equipment: form.equipment.filter((eq) => eq.name.trim()).map((eq) => ({ ...eq, name: eq.name.trim(), quantity: Number(eq.quantity) })),
     };
     setSaving(true);
@@ -186,7 +192,7 @@ const RoomModal = ({ mode, room, rooms = [], suggestedCode = '', onClose }) => {
           <span className="inline-flex items-center gap-1.5 font-semibold"><TypeIcon className="h-4 w-4" />{form.roomCode.trim().toUpperCase() || 'Code'}</span>
           <span>{form.roomType}</span>
           <span>·</span>
-          <span>{form.capacity || 0} seats</span>
+          <span>{isVenue ? 'holds everyone' : `${form.capacity || 0} seats`}</span>
           <span>·</span>
           <span>{form.building || 'Building'}, floor {form.floor || 1}</span>
         </div>
@@ -261,18 +267,26 @@ const RoomModal = ({ mode, room, rooms = [], suggestedCode = '', onClose }) => {
           )}
 
           <div className="mt-4 max-w-xs">
-            <Label htmlFor="room-capacity" required>Seats</Label>
-            <div className="flex items-stretch">
-              <button type="button" onClick={() => set('capacity', Math.max(1, Number(form.capacity || 0) - 5))} className="rounded-l-lg border border-r-0 border-gray-300 px-3 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700" aria-label="5 fewer seats">−5</button>
-              <input id="room-capacity" type="number" min={1} max={MAX_CAPACITY} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}
-                className={`${INPUT} rounded-none text-center font-semibold ${show('capacity') ? INPUT_ERR : ''}`} />
-              <button type="button" onClick={() => set('capacity', Math.min(MAX_CAPACITY, Number(form.capacity || 0) + 5))} className="rounded-r-lg border border-l-0 border-gray-300 px-3 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700" aria-label="5 more seats">+5</button>
-            </div>
-            <FieldError>{show('capacity')}</FieldError>
-            {editing && room?.usage?.largestClass > 0 && Number(form.capacity) < room.usage.largestClass && (
-              <p className="mt-1.5 text-xs text-orange-700 dark:text-orange-400">
-                A class here this term has {room.usage.largestClass} students, more than {form.capacity} seats.
+            <Label htmlFor="room-capacity" required={!isVenue}>Seats</Label>
+            {isVenue ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                A venue holds everyone — no fixed seat count needed.
               </p>
+            ) : (
+              <>
+                <div className="flex items-stretch">
+                  <button type="button" onClick={() => set('capacity', Math.max(1, Number(form.capacity || 0) - 5))} className="rounded-l-lg border border-r-0 border-gray-300 px-3 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700" aria-label="5 fewer seats">−5</button>
+                  <input id="room-capacity" type="number" min={1} max={MAX_CAPACITY} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}
+                    className={`${INPUT} rounded-none text-center font-semibold ${show('capacity') ? INPUT_ERR : ''}`} />
+                  <button type="button" onClick={() => set('capacity', Math.min(MAX_CAPACITY, Number(form.capacity || 0) + 5))} className="rounded-r-lg border border-l-0 border-gray-300 px-3 text-gray-600 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700" aria-label="5 more seats">+5</button>
+                </div>
+                <FieldError>{show('capacity')}</FieldError>
+                {editing && room?.usage?.largestClass > 0 && Number(form.capacity) < room.usage.largestClass && (
+                  <p className="mt-1.5 text-xs text-orange-700 dark:text-orange-400">
+                    A class here this term has {room.usage.largestClass} students, more than {form.capacity} seats.
+                  </p>
+                )}
+              </>
             )}
           </div>
         </Card>

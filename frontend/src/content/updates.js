@@ -12,6 +12,54 @@
 
 export const UPDATES = [
   {
+    id: '2026-11-30',
+    date: '2026-11-30',
+    title: 'Smarter scheduling, and B-LO knows your timetable',
+    summary:
+      'The generator now gives you a usable draft even when a section can’t fit completely, tries harder to fit the whole week, and B-LO can tell students and faculty their own classes.',
+    changes: [
+      {
+        kind: 'new',
+        text:
+          'When a section can’t be scheduled completely, the generator keeps the classes that fit and lists the ones that didn’t, with step-by-step guidance to place them by hand — instead of giving you nothing.',
+      },
+      {
+        kind: 'improved',
+        text:
+          'When a subject won’t fit as one long block, it is automatically split into shorter sessions across more days, so many sections that could not be scheduled before now come out complete.',
+      },
+      {
+        kind: 'new',
+        text:
+          'If a program has no free teacher for a course, the generator can borrow an available teacher from another program as a last resort — preferring those without a load yet — and flags it for you to review.',
+      },
+      {
+        kind: 'new',
+        text:
+          'Students and faculty can now ask B-LO “what are my classes today?” or “what’s my Monday?” and get an answer from their own schedule. It still cannot see anyone else’s records.',
+      },
+      {
+        kind: 'improved',
+        text:
+          'Moving a placed class in the builder warns you when that room is already booked by another section at that time, before you drop it — and a refused save now says exactly which room or teacher clashed.',
+      },
+      {
+        kind: 'fixed',
+        text:
+          'The day shift now ends at 4 PM everywhere. The generator used to place a class between 4 and 5 PM that the builder could not show.',
+      },
+      {
+        kind: 'fixed',
+        text:
+          'A class already placed with an instructor now shows that instructor in the course list, instead of still saying “assign faculty first”.',
+      },
+      {
+        kind: 'fixed',
+        text: 'Generating with the OR-Tools engine no longer times out on a section that cannot fully fit.',
+      },
+    ],
+  },
+  {
     id: '2026-11-19',
     date: '2026-11-19',
     title: 'Clearer ownership of records',

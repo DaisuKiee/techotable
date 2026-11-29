@@ -301,7 +301,8 @@ const TeamSection = () => {
   const [active, setActive] = useState(0);
   const [mobile, setMobile] = useState(false);
   const [paused, setPaused] = useState(false);
-  const touchX = useRef(null);
+  const dragX = useRef(null);
+  const dragged = useRef(false);
   const n = TEAM.length;
   const reduce = prefersReducedMotion();
 
@@ -347,13 +348,21 @@ const TeamSection = () => {
     if (e.key === 'ArrowLeft') { e.preventDefault(); go(active - 1); }
     if (e.key === 'ArrowRight') { e.preventDefault(); go(active + 1); }
   };
-  const onTouchStart = (e) => { touchX.current = e.changedTouches[0].screenX; };
-  const onTouchEnd = (e) => {
-    if (touchX.current === null) return;
-    const dx = e.changedTouches[0].screenX - touchX.current;
+  // Pointer drag/swipe — works for BOTH mouse (desktop) and touch, so you can
+  // flick through the team instead of waiting for the auto-advance.
+  const onPointerDown = (e) => { dragX.current = e.clientX; dragged.current = false; };
+  const onPointerMove = (e) => {
+    if (dragX.current !== null && Math.abs(e.clientX - dragX.current) > 8) dragged.current = true;
+  };
+  const onPointerUp = (e) => {
+    if (dragX.current === null) return;
+    const dx = e.clientX - dragX.current;
+    dragX.current = null;
     if (dx < -45) go(active + 1);
     else if (dx > 45) go(active - 1);
-    touchX.current = null;
+    // Clear after the click that pointerup triggers, so a drag isn't ALSO read
+    // as a card tap.
+    setTimeout(() => { dragged.current = false; }, 0);
   };
 
   return (
@@ -368,13 +377,10 @@ const TeamSection = () => {
         <Reveal as="div" className="mt-10 sm:mt-14">
           {/* The autoplay holds while the pointer or keyboard is on the
               carousel, so whoever you're looking at stays put to be read. */}
-          <div
-            className="relative select-none"
-            onMouseEnter={() => setPaused(true)}
-            onMouseLeave={() => setPaused(false)}
-            onFocusCapture={() => setPaused(true)}
-            onBlurCapture={() => setPaused(false)}
-          >
+          {/* The carousel keeps cycling on its own; hovering or clicking no
+              longer stops it — swipe, drag, the dots or arrow keys take over
+              whenever you want to browse yourself. */}
+          <div className="relative select-none">
           {/* Ghost word behind the ring, for depth. */}
           <span
             aria-hidden="true"
@@ -387,11 +393,13 @@ const TeamSection = () => {
           <div
             tabIndex={0}
             onKeyDown={onKeyDown}
-            onTouchStart={onTouchStart}
-            onTouchEnd={onTouchEnd}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerLeave={onPointerUp}
             role="group"
             aria-roledescription="carousel"
-            className="relative mx-auto h-[360px] w-full [perspective:1200px] focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/50 sm:h-[440px]"
+            className="relative mx-auto h-[360px] w-full cursor-grab touch-pan-y [perspective:1200px] focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400/50 active:cursor-grabbing sm:h-[440px]"
             aria-label={`Project team. Showing ${member.name}, ${member.role}. Use the arrow keys to browse.`}
           >
             <div className="relative h-full w-full [transform-style:preserve-3d]">
@@ -403,7 +411,7 @@ const TeamSection = () => {
                   <button
                     key={m.name}
                     type="button"
-                    onClick={() => go(i)}
+                    onClick={() => { if (!dragged.current) go(i); }}
                     aria-label={focused ? `${m.name}, ${m.role}` : `Show ${m.name}`}
                     aria-hidden={L.opacity === 0}
                     tabIndex={L.opacity === 0 ? -1 : 0}
@@ -758,7 +766,7 @@ const LandingPage = () => {
                 <img src={ctuLogo} alt="CTU Logo" className="w-10 h-10 sm:w-12 sm:h-12 object-contain relative z-10 transition-transform duration-300 group-hover:scale-105" />
               </div>
               <div>
-                <h1 className="text-base sm:text-xl font-bold bg-gradient-to-r from-blue-400 to-yellow-400 bg-clip-text text-transparent">
+                <h1 className="text-base sm:text-xl font-bold text-white">
                   CTU Daanbantayan
                 </h1>
                 {/* Dropped on phones to leave room for both buttons */}
@@ -888,12 +896,12 @@ const LandingPage = () => {
                 the hero mounts — the gold line a beat behind the white one. */}
             <h1 className={`text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-black mb-4 sm:mb-6 leading-tight px-2 ${heroVisible ? 'hero-in' : ''}`}>
               <span className="hero-line">
-                <span className="bg-gradient-to-r from-white via-blue-100 to-white bg-clip-text pb-1 text-transparent drop-shadow-2xl">
+                <span className="pb-1 text-white drop-shadow-2xl">
                   The Future of
                 </span>
               </span>
               <span className="hero-line">
-                <span className="bg-gradient-to-r from-blue-400 via-yellow-400 to-blue-400 bg-clip-text pb-1 text-transparent drop-shadow-2xl" style={{ transitionDelay: '0.12s' }}>
+                <span className="pb-1 text-yellow-400 drop-shadow-2xl" style={{ transitionDelay: '0.12s' }}>
                   Academic Scheduling
                 </span>
               </span>

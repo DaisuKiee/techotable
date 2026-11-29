@@ -136,7 +136,7 @@ const CampusWalkLoader = ({
 
       {!compact && (
         <div className="cw-fade-in mb-6" style={{ animationDelay: '.1s' }}>
-          <h2 className="mb-1.5 bg-gradient-to-r from-blue-400 to-yellow-400 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl">
+          <h2 className="mb-1.5 text-2xl font-bold text-white sm:text-3xl">
             {title}
           </h2>
           <p className="text-sm text-gray-300 sm:text-base">{subtitle}</p>

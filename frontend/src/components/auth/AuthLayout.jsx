@@ -112,7 +112,7 @@ export const AuthLayout = ({
             <div className="auth-rise mb-8 flex items-center gap-3">
               <img src={ctuLogo} alt="CTU logo" className="h-12 w-12 object-contain" />
               <div>
-                <p className="bg-gradient-to-r from-blue-700 to-yellow-500 bg-clip-text text-lg font-bold text-transparent dark:from-blue-400 dark:to-yellow-300">
+                <p className="text-lg font-bold text-blue-700 dark:text-blue-400">
                   CTU Daanbantayan
                 </p>
                 <p className="text-xs text-gray-500 dark:text-dark-text-muted">Smart Timetabling System</p>
@@ -145,7 +145,7 @@ export const AuthLayout = ({
             <h2 className="auth-rise mb-4 text-4xl font-black leading-tight text-white xl:text-5xl" style={{ animationDelay: '.05s' }}>
               {title}
               {highlight && (
-                <span className="block bg-gradient-to-r from-yellow-300 to-yellow-100 bg-clip-text text-transparent">{highlight}</span>
+                <span className="block text-yellow-300">{highlight}</span>
               )}
             </h2>
             {description && (

@@ -143,7 +143,7 @@ export default function ShowreelIntro({ onDone, duration = 3.2 }) {
           </h1>
         </div>
         <div className="overflow-hidden">
-          <span className="si-rise bg-gradient-to-r from-blue-400 to-yellow-400 bg-clip-text text-2xl font-black tracking-tight text-transparent sm:text-3xl"
+          <span className="si-rise text-2xl font-black tracking-tight text-white sm:text-3xl"
             style={{ animationDelay: '.1s' }}>
             System
           </span>

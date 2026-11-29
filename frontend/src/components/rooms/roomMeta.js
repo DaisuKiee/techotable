@@ -1,6 +1,6 @@
-import { DoorOpen, FlaskConical, Monitor, Wrench, Theater, Presentation } from 'lucide-react';
+import { DoorOpen, FlaskConical, Monitor, Wrench, Theater, Presentation, Tent } from 'lucide-react';
 
-export const ROOM_TYPES = ['Lecture Room', 'Laboratory', 'Computer Lab', 'Workshop', 'Auditorium', 'Conference Room'];
+export const ROOM_TYPES = ['Lecture Room', 'Laboratory', 'Computer Lab', 'Workshop', 'Auditorium', 'Conference Room', 'Venue'];
 export const LAB_ROOM_TYPES = new Set(['Laboratory', 'Computer Lab', 'Workshop']);
 export const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const CONDITIONS = ['Excellent', 'Good', 'Fair', 'Poor', 'Broken'];
@@ -43,6 +43,12 @@ export const TYPE_META = {
     chip: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
     tile: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-300',
     hint: 'Meetings and small groups',
+  },
+  Venue: {
+    icon: Tent,
+    chip: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+    tile: 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-300',
+    hint: 'NSTP venue (the OVAL or gym) — not used for normal classes',
   },
 };
 export const typeMeta = (type) => TYPE_META[type] || TYPE_META['Lecture Room'];

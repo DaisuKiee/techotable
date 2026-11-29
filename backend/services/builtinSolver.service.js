@@ -31,6 +31,9 @@
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 
 const LAB_ROOM_TYPES = new Set(['Laboratory', 'Computer Lab', 'Workshop']);
+// Dedicated NSTP venues (the OVAL, the gym): first-year NSTP is held here, never
+// in a classroom, and normal classes are never assigned here.
+const VENUE_ROOM_TYPES = new Set(['Venue']);
 
 // Mirrors DEFAULT_WEIGHTS in ortools_scheduler.py
 const DEFAULT_WEIGHTS = {
@@ -243,13 +246,25 @@ class BuiltinSolver {
     const needed = klass.section.max_students;
     const code = klass.subject.subject_code;
     const cap = (i) => this.rooms[i].capacity || 0;
-    const typeOk = (room) => !klass.needsLab || LAB_ROOM_TYPES.has(room.room_type);
+    const isVenue = (room) => VENUE_ROOM_TYPES.has(room.room_type);
     const shortlist = (list) => list.sort((a, b) => cap(a) - cap(b) || a - b).slice(0, this.maxRoomCandidates);
 
-    // Same rule as the Python model: a section with a home room takes every
-    // class there, labs included. Without one, labs go to a lab room.
+    // NSTP is a combined class held at a dedicated venue (the OVAL or the gym),
+    // never a classroom and not the section's home room. Use venue rooms when
+    // any exist; otherwise fall back to a regular room with a note.
+    if (klass.isNstp) {
+      const venues = this.rooms.map((r, i) => i).filter(i => isVenue(this.rooms[i]));
+      if (venues.length) return venues;
+      this.diagnostics.push(`${code}: no NSTP venue (OVAL/gym) is set up as a room, so a regular room was used.`);
+    }
+
+    // A normal class never uses a venue; a lab still needs a lab room.
+    const typeOk = (room) => (!klass.needsLab || LAB_ROOM_TYPES.has(room.room_type)) && !isVenue(room);
+
+    // A section with a home room takes every class there (labs included). NSTP
+    // ignores the home room — it goes to its venue, handled above.
     const home = klass.section.home_room;
-    if (home) {
+    if (home && !klass.isNstp) {
       const idx = this.rooms.findIndex(r => String(r._id) === String(home));
       if (idx >= 0) return [idx];
       this.diagnostics.push(
@@ -270,8 +285,8 @@ class BuiltinSolver {
       return byType.sort((a, b) => cap(b) - cap(a)).slice(0, this.maxRoomCandidates);
     }
 
-    this.diagnostics.push(`${code}: no laboratory room exists, so a lecture room was used.`);
-    return shortlist(this.rooms.map((r, i) => i));
+    this.diagnostics.push(`${code}: no suitable room exists, so a lecture room was used.`);
+    return shortlist(this.rooms.map((r, i) => i).filter(i => !isVenue(this.rooms[i])));
   }
 
   /** {day, start, end} window -> [firstPos, length] on the grid, or null. */
@@ -319,6 +334,20 @@ class BuiltinSolver {
       for (let p = pos; p < pos + len && p < this.horizon; p++) arr[p] = 1;
     };
 
+    /**
+     * Teacher/room time taken by a saved NSTP. Kept apart from `fixed` because a
+     * combined NSTP may share its teacher and room with ANOTHER NSTP, but a
+     * non-NSTP class still may not use them — so only non-NSTP placements check
+     * this (see bestOption). Without it, a saved NSTP's room looked free and a
+     * normal class could be dropped on top of it.
+     */
+    this.nstpFixed = new Map();
+    const markNstp = (key, pos, len) => {
+      if (!this.nstpFixed.has(key)) this.nstpFixed.set(key, new Uint8Array(this.horizon));
+      const arr = this.nstpFixed.get(key);
+      for (let p = pos; p < pos + len && p < this.horizon; p++) arr[p] = 1;
+    };
+
     const facIndex = new Map(this.faculty.map((f, i) => [String(f._id), i]));
     const roomIndex = new Map(this.rooms.map((r, i) => [String(r._id), i]));
     const slotIndex = new Map(this.slots.map((s, i) => [s.start, i]));
@@ -330,14 +359,19 @@ class BuiltinSolver {
       let len = Math.max(1, Math.round((hhmm(row.end_time || row.start_time) - hhmm(row.start_time)) / 60));
       len = Math.min(len, this.spd - s);
       const pos = d * this.spd + s;
-      // A saved NSTP is a combined class: it does not hold the teacher or room
-      // exclusively, so another NSTP can share them. Its section time is still
-      // reserved. Mirrors _fixed_intervals_from_existing in the Python model.
-      if (!row.is_nstp && row.faculty_id && facIndex.has(String(row.faculty_id))) {
-        mark(`f${facIndex.get(String(row.faculty_id))}`, pos, len);
-        markTeaching(`f${facIndex.get(String(row.faculty_id))}`, pos, len);
+      // A saved NSTP is a combined class: its teacher and room may be SHARED by
+      // another NSTP, so they go in `nstpFixed` (blocks only non-NSTP classes),
+      // not `fixed` (blocks everyone). A normal saved class blocks everyone. The
+      // section time is always reserved.
+      const fi = row.faculty_id && facIndex.has(String(row.faculty_id)) ? facIndex.get(String(row.faculty_id)) : null;
+      const ri = row.room_id && roomIndex.has(String(row.room_id)) ? roomIndex.get(String(row.room_id)) : null;
+      if (row.is_nstp) {
+        if (fi !== null) markNstp(`f${fi}`, pos, len);
+        if (ri !== null) markNstp(`r${ri}`, pos, len);
+      } else {
+        if (fi !== null) { mark(`f${fi}`, pos, len); markTeaching(`f${fi}`, pos, len); }
+        if (ri !== null) mark(`r${ri}`, pos, len);
       }
-      if (!row.is_nstp && row.room_id && roomIndex.has(String(row.room_id))) mark(`r${roomIndex.get(String(row.room_id))}`, pos, len);
       if (row.section_code) mark(`s${row.section_code}`, pos, len);
     }
 
@@ -591,12 +625,16 @@ class BuiltinSolver {
       const fFixed = this.fixed.get(`f${f}`);
       const fTeach = this.teaching.get(`f${f}`);
       const fOwner = this.ownerArr(`f${f}`);
+      // A saved NSTP's teacher blocks only NON-NSTP placements (NSTP shares).
+      const nstpFFixed = klass.isNstp ? null : this.nstpFixed.get(`f${f}`);
       const balancePen = Math.max(0, this.load[f] + klass.units - busiest) * this.weights.balance;
       const teacher = (klass.teacherScore.get(f) || 0) - balancePen;
 
       for (const r of klass.roomCandidates) {
         const rFixed = this.fixed.get(`r${r}`);
         const rOwner = this.ownerArr(`r${r}`);
+        // A saved NSTP's room blocks only NON-NSTP placements (NSTP shares).
+        const nstpRFixed = klass.isNstp ? null : this.nstpFixed.get(`r${r}`);
         const starts = new Array(klass.blocks.length);
         const usedDays = new Set();
         const ownCells = new Set();
@@ -624,7 +662,8 @@ class BuiltinSolver {
             const hits = [];
             for (let p = pos; p < pos + len; p++) {
               if (ownCells.has(p)
-                || (sFixed && sFixed[p]) || (fFixed && fFixed[p]) || (rFixed && rFixed[p])) {
+                || (sFixed && sFixed[p]) || (fFixed && fFixed[p]) || (rFixed && rFixed[p])
+                || (nstpFFixed && nstpFFixed[p]) || (nstpRFixed && nstpRFixed[p])) {
                 blocked = true; break;
               }
               for (const o of [sOwner[p], fOwner[p], rOwner[p]]) {

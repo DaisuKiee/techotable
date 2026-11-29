@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const ROOM_TYPES = ['Lecture Room', 'Laboratory', 'Computer Lab', 'Workshop', 'Auditorium', 'Conference Room'];
+const ROOM_TYPES = ['Lecture Room', 'Laboratory', 'Computer Lab', 'Workshop', 'Auditorium', 'Conference Room', 'Venue'];
 const LAB_ROOM_TYPES = ['Laboratory', 'Computer Lab', 'Workshop'];
 const EQUIPMENT_CONDITIONS = ['Excellent', 'Good', 'Fair', 'Poor', 'Broken'];
 const ROOM_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

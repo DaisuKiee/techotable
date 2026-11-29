@@ -79,6 +79,9 @@ def _remaining_units(faculty):
 
 # Room types that can host a laboratory session
 LAB_ROOM_TYPES = {'Laboratory', 'Computer Lab', 'Workshop'}
+# Dedicated NSTP venues (the OVAL, the gym): NSTP is held here, never a
+# classroom, and normal classes are never assigned here.
+VENUE_ROOM_TYPES = {'Venue'}
 
 # Objective weights. Experience dominates, then qualification; load balance and
 # compactness are tie-breakers so they can never outvote a good teacher match.
@@ -320,11 +323,27 @@ class TimetableOptimizer:
         needed = klass['section']['max_students']
         wants_lab = klass['needs_lab']
         code = klass['subject']['subject_code']
+        is_nstp = bool(klass.get('is_nstp'))
+
+        def is_venue(room):
+            return room.get('room_type') in VENUE_ROOM_TYPES
+
+        # NSTP is held at a dedicated venue (the OVAL or the gym), never a
+        # classroom and not the section's home room. Use venue rooms when any
+        # exist; otherwise fall back to a regular room with a note.
+        if is_nstp:
+            venues = [i for i, r in enumerate(self.rooms) if is_venue(r)]
+            if venues:
+                return venues
+            self.diagnostics.append(
+                f'{code}: no NSTP venue (OVAL/gym) is set up as a room, so a regular room was used.'
+            )
 
         # A section with a home room takes EVERY class there, labs included
-        # (the school holds a section's whole timetable in its own room).
+        # (the school holds a section's whole timetable in its own room). NSTP
+        # ignores the home room — it goes to its venue, handled above.
         home = klass['section'].get('home_room')
-        if home:
+        if home and not is_nstp:
             idx = next((i for i, r in enumerate(self.rooms) if str(r.get('_id')) == str(home)), None)
             if idx is not None:
                 return [idx]
@@ -338,10 +357,12 @@ class TimetableOptimizer:
             rooms.sort(key=lambda r: (self.rooms[r].get('capacity') or 0, r))
             return rooms[:self.max_room_candidates]
 
+        # A normal class never uses a venue; a lab still needs a lab room.
         eligible = [
             r_idx for r_idx, room in enumerate(self.rooms)
             if (room.get('capacity') or 0) >= needed
             and (not wants_lab or room.get('room_type') in LAB_ROOM_TYPES)
+            and not is_venue(room)
         ]
         if eligible:
             return shortlist(eligible)
@@ -349,7 +370,7 @@ class TimetableOptimizer:
         # Relax capacity before relaxing type: a slightly crowded lab beats
         # running a laboratory session in a lecture room.
         by_type = [r_idx for r_idx, room in enumerate(self.rooms)
-                   if not wants_lab or room.get('room_type') in LAB_ROOM_TYPES]
+                   if (not wants_lab or room.get('room_type') in LAB_ROOM_TYPES) and not is_venue(room)]
         if by_type:
             largest = max((self.rooms[r].get('capacity') or 0) for r in by_type)
             self.diagnostics.append(
@@ -360,9 +381,9 @@ class TimetableOptimizer:
             return by_type[:self.max_room_candidates]
 
         self.diagnostics.append(
-            f'{code}: no laboratory room exists, so a lecture room was used.'
+            f'{code}: no suitable room exists, so a lecture room was used.'
         )
-        return shortlist(list(range(len(self.rooms))))
+        return shortlist([i for i, r in enumerate(self.rooms) if not is_venue(r)])
 
     # ------------------------------------------------------------ variables
 
@@ -429,6 +450,10 @@ class TimetableOptimizer:
         by_faculty_prep = defaultdict(list)
         by_room = defaultdict(list)
         by_section = defaultdict(list)
+        # Saved-NSTP teacher/room slots already added, so several combined NSTP
+        # sections sharing one slot contribute ONE interval - adding each would
+        # make the no-overlap infeasible (overlapping fixed intervals).
+        nstp_seen = set()
 
         day_index = {d: i for i, d in enumerate(self.days)}
         slot_index = {s['start']: i for i, s in enumerate(self.slots)}
@@ -449,21 +474,34 @@ class TimetableOptimizer:
             pos = d * self.slots_per_day + start_slot
             iv = self.model.NewFixedSizeIntervalVar(pos, length, f'busy{n}')
 
-            # A saved NSTP is a combined class: it does not hold the teacher or
-            # room exclusively, so another NSTP can share them. Its section time
-            # is still reserved. Mirrors buildFixed in builtinSolver.service.js.
-            if row.get('faculty_id') and not row.get('is_nstp'):
-                by_faculty[str(row['faculty_id'])].append(iv)
-                # The same saved class, padded by the prep gap and clamped to
-                # its own day, so a generated class cannot butt up against one
-                # that is already on the timetable.
-                if self.min_prep_gap > 0:
-                    day_end = (d + 1) * self.slots_per_day
-                    padded = min(pos + length + self.min_prep_gap, day_end)
-                    by_faculty_prep[str(row['faculty_id'])].append(
-                        self.model.NewFixedSizeIntervalVar(pos, padded - pos, f'busyprep{n}'))
-            if row.get('room_id') and not row.get('is_nstp'):
-                by_room[str(row['room_id'])].append(iv)
+            # A saved NSTP's teacher/room may be SHARED by another NSTP but must
+            # still block a non-NSTP class. So add it to the no-overlap lists
+            # (which exclude generated NSTP - see add_constraints), deduplicated
+            # per (resource, slot) so combined sections don't self-overlap. The
+            # section time is always reserved. Mirrors buildFixed in the JS solver.
+            is_nstp = bool(row.get('is_nstp'))
+            if row.get('faculty_id'):
+                fkey = ('f', str(row['faculty_id']), pos, length)
+                if not is_nstp:
+                    by_faculty[str(row['faculty_id'])].append(iv)
+                    # The same saved class, padded by the prep gap and clamped to
+                    # its own day, so a generated class cannot butt up against one
+                    # that is already on the timetable.
+                    if self.min_prep_gap > 0:
+                        day_end = (d + 1) * self.slots_per_day
+                        padded = min(pos + length + self.min_prep_gap, day_end)
+                        by_faculty_prep[str(row['faculty_id'])].append(
+                            self.model.NewFixedSizeIntervalVar(pos, padded - pos, f'busyprep{n}'))
+                elif fkey not in nstp_seen:
+                    nstp_seen.add(fkey)
+                    by_faculty[str(row['faculty_id'])].append(iv)
+            if row.get('room_id'):
+                rkey = ('r', str(row['room_id']), pos, length)
+                if not is_nstp:
+                    by_room[str(row['room_id'])].append(iv)
+                elif rkey not in nstp_seen:
+                    nstp_seen.add(rkey)
+                    by_room[str(row['room_id'])].append(iv)
             if row.get('section_code'):
                 by_section[str(row['section_code'])].append(iv)
 

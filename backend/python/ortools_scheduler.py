@@ -166,6 +166,10 @@ class TimetableOptimizer:
             (i for i, f in enumerate(self.faculty) if 'LUCABON' in str(f.get('name') or '').upper()),
             None,
         )
+        # Felix is the dedicated NSTP instructor: NSTP-only (see _candidate_faculty)
+        # and effectively uncapped — NSTP is excluded from the load constraint
+        # (see the load-cap loop), and he is a candidate for nothing else, so his
+        # teaching-load limit can never bind. Mirrors builtinSolver.
 
         self.classes = []        # [{subject, section, blocks:[hours], needs_lab}]
         self.blocks = {}         # (c, b) -> {start, end, interval, day, length}
@@ -305,18 +309,22 @@ class TimetableOptimizer:
         """
         units = int(subject.get('units') or 3)
         sid = str(subject.get('_id'))
-        # A teacher borrowed from another department ("only_subjects") may
-        # only take the subjects they were approved for
+        # A teacher borrowed from another department ("only_subjects") may only
+        # take the subjects they were approved for. Felix is the DEDICATED NSTP
+        # instructor: he takes NSTP only (forced elsewhere) and is never a
+        # candidate for any other subject, so exclude him here.
         allowed = [
             f_idx for f_idx, f in enumerate(self.faculty)
-            if not f.get('only_subjects') or sid in {str(x) for x in f['only_subjects']}
+            if f_idx != self.felix_index
+            and (not f.get('only_subjects') or sid in {str(x) for x in f['only_subjects']})
         ]
         candidates = [
             f_idx for f_idx in allowed
             if _load_units(self.faculty[f_idx]) + units
             <= _cap_units(self.faculty[f_idx])
         ]
-        return candidates or allowed or list(range(len(self.faculty)))
+        fallback = [i for i in range(len(self.faculty)) if i != self.felix_index]
+        return candidates or allowed or fallback
 
     def _candidate_rooms(self, klass):
         """

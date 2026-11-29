@@ -241,14 +241,16 @@ class BuiltinSolver {
     }
     // Same rule as the Python model: a teacher borrowed from another
     // department ("only_subjects") may only take the subjects they were
-    // approved for
+    // approved for. Felix is the DEDICATED NSTP instructor: he takes NSTP only
+    // and is never a candidate for any other subject, so exclude him here.
     const sid = String(klass.subject._id);
-    const allowed = this.faculty
+    const eligible = this.faculty
       .map((f, i) => i)
-      .filter(i => !(this.faculty[i].only_subjects || []).length
-        || this.faculty[i].only_subjects.map(String).includes(sid));
+      .filter(i => i !== this.felixIndex);
+    const allowed = eligible.filter(i => !(this.faculty[i].only_subjects || []).length
+      || this.faculty[i].only_subjects.map(String).includes(sid));
     const ok = allowed.filter(i => this.loadCap[i] >= klass.units);
-    return ok.length ? ok : allowed.length ? allowed : this.faculty.map((f, i) => i);
+    return ok.length ? ok : allowed.length ? allowed : eligible;
   }
 
   candidateRooms(klass) {
@@ -402,6 +404,9 @@ class BuiltinSolver {
 
   prepare() {
     this.loadCap = this.faculty.map(remainingUnits);
+    // The dedicated NSTP instructor (Felix) has no teaching-load limit: NSTP is
+    // one combined class across many sections, so a cap would wrongly stop him.
+    if (this.felixIndex >= 0) this.loadCap[this.felixIndex] = Infinity;
     this.buildFixed();
 
     for (const klass of this.classes) {

@@ -1383,6 +1383,10 @@ exports.previewSchedule = async (req, res) => {
     const preview = {
       ...solved.preview,
       success: solved.success,
+      // Partial draft: some classes fit, the rest are listed for manual placement.
+      partial: !!solved.partial,
+      unplaced: solved.unplaced || [],
+      guide: solved.guide || null,
       message: solved.message,
       status: solved.status,
       blockers: solved.blockers || [],
@@ -1395,6 +1399,7 @@ exports.previewSchedule = async (req, res) => {
 
     res.status(200).json({
       success: preview.success,
+      partial: !!solved.partial,
       message: preview.message || (preview.success ? 'Schedule preview generated successfully' : 'Schedule preview generation failed'),
       method: solved.method,
       // The engine that actually ran - 'builtin' when OR-Tools fell back

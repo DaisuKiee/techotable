@@ -826,14 +826,15 @@ class BuiltinSolver {
     return [seed, ...shuffle(related), ...shuffle(others)].slice(0, k);
   }
 
-  /** Put a saved timetable back as the current state. */
+  /** Put a saved timetable back as the current state. Null-safe: a partial
+   *  snapshot leaves some classes unplaced, so skip those entries. */
   restore(snapshot) {
     this.resetState();
-    snapshot.forEach((opt, c) => this.place(c, { ...opt, starts: [...opt.starts] }));
+    snapshot.forEach((opt, c) => { if (opt) this.place(c, { ...opt, starts: [...opt.starts] }); });
   }
 
   snapshot() {
-    return this.assign.map(a => ({ ...a, starts: [...a.starts] }));
+    return this.assign.map(a => (a ? { ...a, starts: [...a.starts] } : null));
   }
 
   solve(timeLimitSeconds) {
@@ -847,6 +848,11 @@ class BuiltinSolver {
     let stale = 0;
     let attempt = 0;
     let lastMissing = null;
+    // Best INCOMPLETE attempt (most classes placed), so a run that can't fit
+    // everything can still hand back a usable draft to finish by hand.
+    let bestPartial = null;
+    let bestPartialPlaced = -1;
+    let bestPartialMissing = null;
 
     while (Date.now() < deadline && stale < STALE_RESTARTS) {
       // The first attempt is deterministic; later ones explore around it
@@ -855,6 +861,12 @@ class BuiltinSolver {
       const built = this.construct(rand, noise);
       if (!built.complete) {
         lastMissing = built;
+        const placed = this.classes.length - built.missing.length;
+        if (placed > bestPartialPlaced) {
+          bestPartialPlaced = placed;
+          bestPartial = this.snapshot();
+          bestPartialMissing = built.missing.slice();
+        }
         stale += 1;
         continue;
       }
@@ -898,9 +910,15 @@ class BuiltinSolver {
     }
 
     const elapsed = (Date.now() - started) / 1000;
+    // Prefer a complete timetable; otherwise fall back to the best partial draft
+    // so the scheduler gets what fit and can place the rest by hand.
     if (best) this.restore(best);
+    else if (bestPartial) this.restore(bestPartial);
     return {
       found: !!best,
+      partial: !best && !!bestPartial,
+      placed: best ? this.classes.length : bestPartialPlaced,
+      missing: best ? [] : (bestPartialMissing || []),
       score: bestScore,
       restartScore,
       rebuilds,
@@ -915,8 +933,10 @@ class BuiltinSolver {
   // ------------------------------------------------------------- solution
 
   extract() {
+    // Skip classes that weren't placed (partial draft): only emit real meetings.
     return this.classes.map((klass, c) => {
       const opt = this.assign[c];
+      if (!opt) return null;
       const timeSlots = opt.starts.map((pos, b) => {
         const day = Math.floor(pos / this.spd);
         const slot = pos % this.spd;
@@ -939,7 +959,7 @@ class BuiltinSolver {
         room: this.rooms[opt.r],
         time_slots: timeSlots,
       };
-    });
+    }).filter(Boolean);
   }
 
   /**
@@ -1055,14 +1075,46 @@ function solveTimetable(data) {
 
     if (!run.found) {
       const reasons = (run.lastMissing?.missing || []).slice(0, 5).map(c => solver.explainMissing(c));
+      const error = `No clash-free timetable was found in ${Math.round(run.elapsed)}s. `
+        + (reasons[0] || 'Common causes: too few rooms of the required type, faculty load '
+        + 'limits too tight, or a shift too short for the required hours.');
+
+      // Partial draft: hand back the classes that DID fit plus a list of the ones
+      // that didn't, so the scheduler can save this and place the rest by hand
+      // instead of getting nothing. The subjects left out are never dropped —
+      // they're reported so they can't be silently forgotten.
+      if (run.partial) {
+        const placed = solver.extract();
+        const unplaced = (run.missing || []).map(c => {
+          const k = solver.classes[c];
+          return {
+            subject_code: k.subject.subject_code,
+            subject_name: k.subject.subject_name,
+            section_code: k.sectionKey,
+            hours: k.blocks.reduce((a, b) => a + b, 0),
+            reason: solver.explainMissing(c),
+          };
+        });
+        return {
+          success: false,
+          partial: true,
+          status: 'PARTIAL',
+          schedules: placed,
+          unplaced,
+          statistics: { ...summarise(placed, run), subjects_total: solver.classes.length },
+          error,
+          blockers: reasons,
+          diagnostics: solver.diagnostics,
+          skipped: solver.skipped,
+        };
+      }
+
       return {
         success: false,
         // Not proven infeasible - the search gave up. Mirrors CP-SAT's UNKNOWN.
         status: 'UNKNOWN',
         schedules: null,
-        error: `No clash-free timetable was found in ${Math.round(run.elapsed)}s. `
-          + (reasons[0] || 'Common causes: too few rooms of the required type, faculty load '
-          + 'limits too tight, or a shift too short for the required hours.'),
+        error,
         blockers: reasons,
         diagnostics: solver.diagnostics,
         skipped: solver.skipped,

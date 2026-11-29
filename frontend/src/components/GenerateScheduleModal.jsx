@@ -556,6 +556,28 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
         } else {
           toast.success(`${scheduled} class${scheduled === 1 ? '' : 'es'} ready to review`);
         }
+      } else if (payload.partial || body.partial) {
+        // Partial draft: the solver placed what it could and listed the rest.
+        // Show it as a reviewable, savable draft instead of a dead-end failure.
+        const scheduled = preview.schedules?.length || 0;
+        setPreviewData({
+          success: false,
+          partial: true,
+          message: payload.message,
+          method: payload.method,
+          engine: payload.engine || formData.method,
+          fellBack: !!payload.fellBack,
+          methodNote: body.methodNote || preview.methodNote,
+          priorityUsed: formData.priority,
+          diagnostics: body.diagnostics || preview.diagnostics || [],
+          skipped: body.skipped || preview.skipped || [],
+          unplaced: body.unplaced || preview.unplaced || [],
+          guide: body.guide || preview.guide || null,
+          preview,
+          sectionInfo: selectedSection,
+        });
+        if (scheduled > 0) setShowSettings(false);
+        toast(payload.message || 'Partial schedule — review and finish by hand', { icon: '⚠️', duration: 7000 });
       } else {
         setPreviewData({
           success: false,
@@ -1044,8 +1066,48 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
               </div>
             </div>
 
+            {/* Partial draft: some classes placed, the rest to finish by hand. */}
+            {previewData && previewData.partial && (
+              <div className="mb-6 p-4 rounded-lg bg-orange-50 border border-orange-200">
+                <div className="flex items-start gap-3">
+                  <AlertTriangle className="text-orange-600 flex-shrink-0 mt-0.5" size={22} />
+                  <div className="flex-1 min-w-0">
+                    <h4 className="text-sm font-semibold text-orange-900 mb-1">
+                      Partial schedule — finish the rest by hand
+                    </h4>
+                    <p className="text-sm text-orange-800 break-words">{previewData.message}</p>
+
+                    {previewData.unplaced?.length > 0 && (
+                      <div className="mt-3">
+                        <p className="text-xs font-semibold text-orange-900 mb-1.5">Couldn’t place automatically:</p>
+                        <ul className="space-y-1">
+                          {previewData.unplaced.map((u, i) => (
+                            <li key={i} className="text-xs text-orange-800 flex gap-2">
+                              <span className="text-orange-500 flex-shrink-0">•</span>
+                              <span><strong>{u.subject_code}</strong>{u.hours ? ` (${u.hours}h)` : ''} — {u.reason}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {previewData.guide?.steps?.length > 0 && (
+                      <div className="mt-3 pt-3 border-t border-orange-200">
+                        <p className="text-xs font-semibold text-orange-900 mb-1.5">How to finish it:</p>
+                        <ol className="space-y-1 list-decimal list-inside">
+                          {previewData.guide.steps.map((s, i) => (
+                            <li key={i} className="text-xs text-orange-800">{s}</li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Preview Results */}
-            {previewData && previewData.success && previewData.preview && (
+            {previewData && (previewData.success || previewData.partial) && previewData.preview && (
               <div className="mb-6">
                 {/* Preview Header */}
                 <div className="mb-4 p-4 bg-blue-50 rounded-lg border border-blue-200">
@@ -1337,7 +1399,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
             {/* Failed Generation. The solver explains WHY (section already full,
                 no lab room, load caps), so surface that instead of a bare
                 "Failed to generate preview". */}
-            {previewData && !previewData.success && (
+            {previewData && !previewData.success && !previewData.partial && (
               <div className="mb-6 p-4 rounded-lg bg-red-50 border border-red-200">
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="text-red-600 flex-shrink-0 mt-0.5" size={22} />
@@ -1452,7 +1514,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
               disabled={generating || saving}
               className="px-4 py-2 border border-gray-300 bg-white rounded-lg text-gray-700 hover:bg-gray-100 disabled:opacity-50 transition-colors"
             >
-              {previewData?.success && previewData.preview ? 'Cancel' : 'Close'}
+              {(previewData?.success || previewData?.partial) && previewData.preview ? 'Cancel' : 'Close'}
             </button>
 
             {/* Generate, and re-generate once a preview exists */}
@@ -1476,7 +1538,7 @@ const GenerateScheduleModal = ({ onClose, defaultSection = '' }) => {
               </button>
             )}
 
-            {previewData?.success && previewData.preview?.schedules?.length > 0 && (
+            {(previewData?.success || previewData?.partial) && previewData.preview?.schedules?.length > 0 && (
               <>
                 <button
                   type="submit"

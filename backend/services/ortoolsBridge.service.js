@@ -49,7 +49,10 @@ const pythonCandidates = () => {
   return configured ? [configured] : ['python', 'python3', 'py'];
 };
 
-/** Day-shift grid: 07:00-17:00 with a marked lunch break (matches CTU Program by Section timetable grid). */
+/** Day-shift grid: 07:00-16:00 (7 AM–4 PM) with a marked lunch break. Must match
+ *  the builder grid in frontend ScheduleBuilder.jsx, which ends the day at 4 PM;
+ *  the two disagreed before (solver went to 5 PM), so the solver placed classes
+ *  at 4–5 PM that the builder couldn't show. */
 function generateDayTimeSlots() {
   return [
     { start: '07:00', end: '08:00' },
@@ -62,7 +65,6 @@ function generateDayTimeSlots() {
     { start: '13:00', end: '14:00' },
     { start: '14:00', end: '15:00' },
     { start: '15:00', end: '16:00' },
-    { start: '16:00', end: '17:00' },
   ];
 }
 
@@ -521,7 +523,8 @@ function callPythonOptimizer(inputData, timeoutSeconds) {
  * Map solver output onto Schedule documents.
  */
 function transformOptimizedSchedule(optimizerResult, params) {
-  if (!optimizerResult.success || !optimizerResult.schedules) return [];
+  // A partial draft is success:false but still carries the classes that fit.
+  if ((!optimizerResult.success && !optimizerResult.partial) || !optimizerResult.schedules) return [];
 
   const { academicYear, semester, program, yearLevel, shift } = params;
 
@@ -1027,6 +1030,25 @@ async function runSolver(params) {
   let activeInput = pythonInput;
   let relaxedPrepGap = false;
 
+  // Fallback relaxations below run on the FAST built-in solver with a small
+  // budget — never another full CP-SAT search. The client allows timeLimit + 45s
+  // and the primary OR-Tools solve alone can use timeLimit + 15s, so repeating
+  // CP-SAT for each relaxation would blow past the request timeout. The built-in
+  // engine finds a feasible timetable in a second or two; a valid schedule beats
+  // a timeout, and both engines are equivalent.
+  const primaryEngine = solved.engine;
+  const primaryFellBack = solved.fellBack;
+  const fallbackBudget = Math.max(5, Math.min(Number(timeLimit) || 20, 10));
+  const fallbackSolve = async (input) => ({
+    result: await solveInWorker({
+      ...input,
+      time_limit: fallbackBudget,
+      options: { ...input.options, thorough: false },
+    }),
+    engine: primaryEngine,
+    fellBack: primaryFellBack,
+  });
+
   /**
    * The preparation gap is the one rule here that can make an otherwise
    * reasonable request impossible - a teacher with a full day simply may not
@@ -1041,11 +1063,36 @@ async function runSolver(params) {
       ...pythonInput,
       options: { ...pythonInput.options, min_prep_gap: 0 },
     };
-    const retry = await solveWithEngine(relaxed, engine, timeLimit);
+    const retry = await fallbackSolve(relaxed);
     if (retry.result.success) {
       solved = retry;
       activeInput = relaxed;
       relaxedPrepGap = true;
+    }
+  }
+
+  // Finer blocks: if it still won't fit, split each subject into smaller sessions
+  // spread across more days (e.g. a 6-hour lab as 2h+2h+2h on three days instead
+  // of 3h+3h on two). Smaller blocks drop into gaps a big block can't, so a
+  // section that was one class short often becomes complete. Standard (larger)
+  // blocks are preferred — this only runs when they don't fit — because they
+  // keep a student's week less scattered. Mirrored in both engines via
+  // options.max_block_hours.
+  let splitFiner = false;
+  if (!solved.result.success) {
+    const finer = {
+      ...activeInput,
+      options: { ...activeInput.options, max_block_hours: 2, min_prep_gap: 0 },
+    };
+    const retry = await fallbackSolve(finer);
+    if (retry.result.success) {
+      retry.result.diagnostics = [
+        ...(retry.result.diagnostics || []),
+        'Some subjects were split into smaller sessions across more days so the week would fit.',
+      ];
+      solved = retry;
+      activeInput = finer;
+      splitFiner = true;
     }
   }
 
@@ -1057,11 +1104,37 @@ async function runSolver(params) {
   // penalise a borrowed assignment heavily, so one is used only where needed.
   const borrowFaculty = pythonInput.borrow_faculty || [];
   if (!solved.result.success && borrowFaculty.length && borrowCouldHelp(solved.result)) {
-    const withBorrow = { ...activeInput, faculty: [...activeInput.faculty, ...borrowFaculty] };
-    const retry = await solveWithEngine(withBorrow, engine, timeLimit);
+    // Build on the finer-block/relaxed input, giving the borrow the best chance.
+    const withBorrow = {
+      ...activeInput,
+      faculty: [...activeInput.faculty, ...borrowFaculty],
+      options: { ...activeInput.options, max_block_hours: 2, min_prep_gap: 0 },
+    };
+    const retry = await fallbackSolve(withBorrow);
     if (retry.result.success) {
       solved = retry;
       activeInput = withBorrow;
+    }
+  }
+
+  // Still no complete timetable? Hand back a PARTIAL draft: the classes that did
+  // fit, plus the list of the ones that didn't, so the scheduler saves this and
+  // places the rest by hand instead of getting nothing. The built-in solver can
+  // always produce one (no Python needed), so get it from there even when the
+  // run used OR-Tools, which is all-or-nothing and gives no partial itself.
+  if (!solved.result.success && !solved.result.partial) {
+    // Use finer blocks for the draft too, so it places as many classes as it can.
+    // Bounded, quick built-in run so it can't push the request past its timeout.
+    const draftInput = {
+      ...activeInput,
+      time_limit: fallbackBudget,
+      options: { ...activeInput.options, max_block_hours: 2, min_prep_gap: 0, thorough: false },
+    };
+    const draft = await solveInWorker(draftInput);
+    if (draft.partial) {
+      activeInput = draftInput;
+      draft.diagnostics = [...(draft.diagnostics || []), ...(solved.result.diagnostics || [])];
+      solved = { ...solved, result: draft };
     }
   }
 
@@ -1105,6 +1178,7 @@ async function runSolver(params) {
     requestedPrepGap: Number(pythonInput.options?.min_prep_gap) || 0,
     borrowedFaculty: borrowed,
     borrowNotes,
+    splitFiner,
   };
 }
 
@@ -1138,6 +1212,24 @@ async function generateWithORTools(params) {
     const method = ENGINE_LABELS[engine];
 
     if (!result.success) {
+      // Partial draft: return the classes that fit so the caller can save them,
+      // plus the list of what still needs placing by hand.
+      if (result.partial && ((schedules || []).length || (result.unplaced || []).length)) {
+        return {
+          success: false,
+          partial: true,
+          method,
+          engine,
+          status: result.status,
+          error: result.error || 'Some classes could not be placed automatically.',
+          blockers: result.blockers || [],
+          diagnostics: result.diagnostics || [],
+          unplaced: result.unplaced || [],
+          guide: buildPartialGuide(result.unplaced || [], params.shift),
+          schedules,
+          statistics: buildStatistics(result, inputs, pythonInput, schedules),
+        };
+      }
       return {
         success: false,
         method,
@@ -1193,6 +1285,38 @@ async function generateWithORTools(params) {
  * This used to be a stub that always answered "not yet implemented", so the
  * OR-Tools option in the preview dialog never did anything.
  */
+/**
+ * How a scheduler can finish a partial draft by hand. Returned with a PARTIAL
+ * result so the UI can show concrete next steps instead of just "it failed".
+ */
+function buildPartialGuide(unplaced, shift) {
+  const n = unplaced.length;
+  const names = unplaced.map(u => u.subject_code).filter(Boolean).join(', ');
+  const steps = [
+    'Click Save to keep this draft — every class shown on the grid is saved; nothing is lost.',
+    `Open the Schedule Builder for this section. The ${n === 1 ? 'subject' : `${n} subjects`} that didn't fit `
+      + `(${names || '—'}) will be in the sidebar, still needing hours.`,
+    'Drag each one onto an empty slot. The grid turns green where it fits and warns in orange when the '
+      + 'instructor or room is already busy at that time, so you can see exactly what blocks it.',
+  ];
+  if (shift !== 'Night') {
+    steps.push(
+      'If a subject genuinely has no free Mon–Fri slot, your options are: move this section to the night shift '
+      + '(which also uses Saturday), split it into two smaller sections, or place the class on an occupied slot '
+      + 'only if that overlap is acceptable (e.g. a combined class).'
+    );
+  } else {
+    steps.push(
+      'If a subject has no free slot, Saturday is available on the night shift — drag it there — or split the '
+      + 'section into two smaller ones.'
+    );
+  }
+  return {
+    summary: `${n} subject${n === 1 ? '' : 's'} couldn't be placed automatically and ${n === 1 ? 'is' : 'are'} left for you to finish by hand.`,
+    steps,
+  };
+}
+
 async function previewWithORTools(params) {
   try {
     const {
@@ -1202,6 +1326,47 @@ async function previewWithORTools(params) {
     const method = ENGINE_LABELS[engine];
 
     if (!result.success) {
+      // Partial draft: show what fit and guide the scheduler to place the rest,
+      // instead of returning an empty, dead-end failure. Also covers the case
+      // where nothing NEW could be placed (the rest are already scheduled) but a
+      // subject still couldn't fit — the guidance for it is just as useful.
+      if (result.partial && ((schedules || []).length || (result.unplaced || []).length)) {
+        const unplaced = result.unplaced || [];
+        const placedN = (schedules || []).length;
+        const skippedN = (result.skipped || []).length;
+        const message = (placedN
+          ? `Placed ${placedN} class${placedN === 1 ? '' : 'es'}`
+          : 'Nothing new could be placed')
+          + (skippedN ? `, ${skippedN} already scheduled` : '')
+          + `. ${unplaced.length} couldn't fit automatically — ${placedN ? 'save this draft and ' : ''}`
+          + `add ${unplaced.length === 1 ? 'it' : 'them'} by hand.`;
+        return {
+          success: false,
+          partial: true,
+          method,
+          engine,
+          fellBack,
+          status: result.status,
+          message,
+          blockers: result.blockers || [],
+          diagnostics: result.diagnostics || [],
+          unplaced,
+          guide: buildPartialGuide(unplaced, params.shift),
+          preview: {
+            schedules,
+            failed: unplaced.map(u => ({ subjectCode: u.subject_code, reason: u.reason })),
+            conflicts: [],
+            closeCalls: [],
+            tradeoffs: null,
+            statistics: {
+              totalSubjects: inputs.subjects.length,
+              scheduledSubjects: schedules.length,
+              failedSubjects: unplaced.length,
+              conflictsDetected: 0,
+            },
+          },
+        };
+      }
       return {
         success: false,
         method,

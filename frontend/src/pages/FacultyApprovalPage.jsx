@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { UserX, CheckCircle2, Clock, Mail, Building2, GraduationCap, BookOpen, AlertCircle, XCircle, RefreshCw } from 'lucide-react';
+import { UserX, CheckCircle2, Clock, Mail, Building2, GraduationCap, XCircle, RefreshCw, Search } from 'lucide-react';
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalButton } from '../components/modal/ModalShell';
 import toast from 'react-hot-toast';
 import api from '../services/api';
@@ -24,6 +24,7 @@ const FacultyApprovalPage = () => {
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [selectedFaculty, setSelectedFaculty] = useState(null);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [search, setSearch] = useState('');
 
   useEffect(() => {
     fetchPendingFaculty();
@@ -117,6 +118,14 @@ const FacultyApprovalPage = () => {
     setRejectionReason('');
   };
 
+  const q = search.trim().toLowerCase();
+  const filtered = q
+    ? pendingFaculty.filter((f) => [
+        f.fullName, f.firstName, f.lastName, f.email,
+        f.facultyProfile?.department, f.facultyProfile?.qualification,
+      ].filter(Boolean).join(' ').toLowerCase().includes(q))
+    : pendingFaculty;
+
   return (
     <Layout>
       <div className="mx-auto max-w-6xl">
@@ -148,33 +157,16 @@ const FacultyApprovalPage = () => {
         {/* Content */}
         <div>
           {loading ? (
-            <SkeletonRegion label="Loading pending approvals" className="space-y-4">
-              {[0, 1].map((i) => (
-                <div key={i} className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden border-2 border-gray-200 dark:border-gray-700">
-                  <div className="p-4 sm:p-6">
-                    <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex items-center gap-3">
-                        <Bone className="w-16 h-16 rounded-xl" />
-                        <div>
-                          <span className="flex h-8 items-center"><Bone className="h-6 w-52" /></span>
-                          <span className="mt-1 flex h-5 items-center gap-2"><Bone className="h-4 w-4" /><Bone className="h-3 w-44" /></span>
-                        </div>
-                      </div>
-                      <Bone className="h-9 w-40 self-start rounded-lg sm:h-10 sm:w-44" />
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6 rounded-lg border border-gray-100 p-4 dark:border-gray-700">
-                      {[0, 1, 2].map((k) => (
-                        <div key={k} className="flex items-start gap-3">
-                          <Bone className="w-5 h-5 flex-shrink-0 mt-0.5" />
-                          <div className="flex-1">
-                            <span className="flex h-4 items-center"><Bone className="h-2.5 w-20" /></span>
-                            <span className="flex h-6 items-center"><Bone className="h-3.5 w-48 max-w-full" /></span>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:gap-3"><Bone className="h-12 flex-1 rounded-lg" /><Bone className="h-12 flex-1 rounded-lg" /></div>
+            <SkeletonRegion label="Loading pending approvals" className="space-y-2.5">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3 dark:border-gray-700 dark:bg-gray-800">
+                  <Bone className="h-11 w-11 flex-shrink-0 rounded-lg" />
+                  <div className="min-w-0 flex-1">
+                    <span className="flex h-4 items-center"><Bone className="h-3.5 w-40" /></span>
+                    <span className="mt-1.5 flex h-3 items-center"><Bone className="h-2.5 w-56 max-w-full" /></span>
                   </div>
+                  <Bone className="hidden h-9 w-24 rounded-lg sm:block" />
+                  <Bone className="hidden h-9 w-24 rounded-lg sm:block" />
                 </div>
               ))}
             </SkeletonRegion>
@@ -191,111 +183,95 @@ const FacultyApprovalPage = () => {
               </p>
             </div>
           ) : (
-            <div className="space-y-4 sk-stagger">
-              {pendingFaculty.map((faculty) => (
-                <div
-                  key={faculty._id}
-                  className="bg-white dark:bg-gray-800 rounded-xl shadow-lg hover:shadow-xl transition-shadow overflow-hidden border-2 border-orange-200 dark:border-orange-700"
-                >
-                  <div className="p-4 sm:p-6">
-                    {/* Header with Status Badge: badge drops under the name on phones */}
-                    <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <div className="w-12 h-12 sm:w-16 sm:h-16 flex-shrink-0 bg-gradient-to-br from-blue-500 to-blue-500 rounded-xl flex items-center justify-center text-white text-lg sm:text-2xl font-bold">
-                          {faculty.firstName?.charAt(0)}{faculty.lastName?.charAt(0)}
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className="break-words text-lg sm:text-2xl font-bold text-gray-900 dark:text-white">
-                            {faculty.fullName || `${faculty.firstName} ${faculty.lastName}`}
-                          </h3>
-                          <div className="flex items-center gap-2 mt-1">
-                            <Clock className="w-4 h-4 text-orange-600 dark:text-orange-400" />
-                            <span className="text-sm text-gray-600 dark:text-gray-400">
-                              Pending since: {formatDate(faculty.pendingApprovalDate)}
-                            </span>
+            <div className="space-y-3">
+              {/* Search — the queue stays usable when there are many pending */}
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search by name, email or department…"
+                  className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-20 text-sm text-gray-900 placeholder-gray-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                />
+                {search && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-gray-400">
+                    {filtered.length} of {pendingFaculty.length}
+                  </span>
+                )}
+              </div>
+
+              {filtered.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-gray-300 py-10 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+                  No pending faculty match “{search}”.
+                </div>
+              ) : (
+                <div className="space-y-2.5 sk-stagger">
+                  {filtered.map((faculty) => {
+                    const name = faculty.fullName || `${faculty.firstName} ${faculty.lastName}`;
+                    const busy = actionLoading === faculty._id;
+                    const qualification = faculty.facultyProfile?.qualification;
+                    return (
+                      <div
+                        key={faculty._id}
+                        className="flex flex-col gap-3 rounded-xl border border-orange-200/70 bg-white p-3 shadow-sm transition-shadow hover:shadow-md dark:border-orange-900/40 dark:bg-gray-800 sm:flex-row sm:items-center sm:gap-4"
+                      >
+                        {/* Identity */}
+                        <div className="flex min-w-0 flex-1 items-center gap-3">
+                          <div className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 font-bold text-white">
+                            {faculty.firstName?.charAt(0)}{faculty.lastName?.charAt(0)}
                           </div>
-                        </div>
-                      </div>
-                      <div className="self-start flex-shrink-0 px-3 py-1.5 sm:px-4 sm:py-2 text-sm sm:text-base bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 rounded-lg font-semibold flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4" />
-                        Pending Approval
-                      </div>
-                    </div>
-
-                    {/* Faculty Details Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 mb-5 sm:mb-6 bg-gray-50 dark:bg-gray-700/50 rounded-lg p-3 sm:p-4">
-                      <div className="flex items-start gap-3">
-                        <Mail className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
-                        <div>
-                          <div className="text-xs text-gray-500 dark:text-gray-400 uppercase font-medium">Email</div>
-                          <div className="break-all text-gray-900 dark:text-white font-medium">{faculty.email}</div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <Building2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 flex-shrink-0 mt-0.5" />
-                        <div>
-                          <div className="text-xs text-gray-500 dark:text-gray-400 uppercase font-medium">Department</div>
-                          <div className="text-gray-900 dark:text-white font-medium">
-                            {faculty.facultyProfile?.department || 'Not specified'}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3">
-                        <GraduationCap className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
-                        <div>
-                          <div className="text-xs text-gray-500 dark:text-gray-400 uppercase font-medium">Qualification</div>
-                          <div className="text-gray-900 dark:text-white font-medium">
-                            {faculty.facultyProfile?.qualification || 'Not specified'}
-                          </div>
-                        </div>
-                      </div>
-
-                      {faculty.facultyProfile?.specialization && (
-                        <div className="flex items-start gap-3">
-                          <BookOpen className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
-                          <div>
-                            <div className="text-xs text-gray-500 dark:text-gray-400 uppercase font-medium">Specialization</div>
-                            <div className="text-gray-900 dark:text-white font-medium">
-                              {faculty.facultyProfile.specialization}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <h3 className="truncate font-semibold text-gray-900 dark:text-white">{name}</h3>
+                              <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+                                <Clock className="h-3 w-3" /> {formatDate(faculty.pendingApprovalDate)}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                              <span className="inline-flex min-w-0 items-center gap-1">
+                                <Mail className="h-3.5 w-3.5 flex-shrink-0" /><span className="truncate">{faculty.email}</span>
+                              </span>
+                              <span className="opacity-40">·</span>
+                              <span className="inline-flex items-center gap-1">
+                                <Building2 className="h-3.5 w-3.5 flex-shrink-0" />{faculty.facultyProfile?.department || 'Not specified'}
+                              </span>
+                              {qualification && qualification !== 'Not specified' && (
+                                <>
+                                  <span className="opacity-40">·</span>
+                                  <span className="inline-flex items-center gap-1">
+                                    <GraduationCap className="h-3.5 w-3.5 flex-shrink-0" />{qualification}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>
-                      )}
-                    </div>
 
-                    {/* Action Buttons: stacked on phones, side by side from small tablets up */}
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-                      <button
-                        onClick={() => handleApprove(faculty._id, faculty.fullName || `${faculty.firstName} ${faculty.lastName}`)}
-                        disabled={actionLoading === faculty._id}
-                        className="flex-1 py-3 px-4 bg-gradient-to-r from-emerald-600 to-emerald-600 hover:from-emerald-700 hover:to-emerald-700 text-white rounded-lg font-semibold flex items-center justify-center gap-2 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {actionLoading === faculty._id ? (
-                          <>
-                            <RefreshCw className="w-5 h-5 animate-spin" />
-                            Processing...
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
-                            Approve Account
-                          </>
-                        )}
-                      </button>
-                      <button
-                        onClick={() => handleRejectClick(faculty)}
-                        disabled={actionLoading === faculty._id}
-                        className="flex-1 py-3 px-4 bg-gradient-to-r from-red-600 to-red-600 hover:from-red-700 hover:to-red-700 text-white rounded-lg font-semibold flex items-center justify-center gap-2 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        <XCircle className="w-5 h-5" />
-                        Reject Account
-                      </button>
-                    </div>
-                  </div>
+                        {/* Actions */}
+                        <div className="flex items-center gap-2 sm:flex-shrink-0">
+                          <button
+                            onClick={() => handleApprove(faculty._id, name)}
+                            disabled={busy}
+                            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+                          >
+                            {busy ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+                            <span>Approve</span>
+                          </button>
+                          <button
+                            onClick={() => handleRejectClick(faculty)}
+                            disabled={busy}
+                            className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/30 sm:flex-none"
+                          >
+                            <XCircle className="h-4 w-4" />
+                            <span>Reject</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>

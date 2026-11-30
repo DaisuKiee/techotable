@@ -178,6 +178,7 @@ const ClassSpacePage = () => {
   const [canPostHere, setCanPostHere] = useState(false);
   const [canManageHere, setCanManageHere] = useState(false);
   const [studentType, setStudentType] = useState(null);
+  const [sectionCode, setSectionCode] = useState(null);
   const [joinHint, setJoinHint] = useState(null);
 
   // Re-render once a minute so "in 25 min" and the live bars stay current
@@ -190,7 +191,9 @@ const ClassSpacePage = () => {
   const isFaculty = user?.role === 'faculty';
   const isStudent = user?.role === 'student';
   const isIrregular = isStudent && studentType === 'irregular';
-  const isRegular = isStudent && studentType === 'regular';
+  // A student in a section is regular even if their type was never set, so they
+  // get "Leave section" (and not "Join course"), which is for irregular students.
+  const isRegular = isStudent && (studentType === 'regular' || !!sectionCode);
 
   const { data: classSpacesResponse, loading: classSpacesLoading, refetch: reloadClassSpaces } = useCachedData(
     () => classSpaceAPI.getMyClasses(),
@@ -211,6 +214,7 @@ const ClassSpacePage = () => {
     if (!classSpacesResponse) return;
     const payload = classSpacesResponse;
     if (payload.studentType) setStudentType(payload.studentType);
+    setSectionCode(payload.sectionCode ?? payload.profile?.sectionCode ?? null);
     if (payload.enrolled === false) {
       setNotEnrolled(true);
       setJoinHint(payload.message || null);

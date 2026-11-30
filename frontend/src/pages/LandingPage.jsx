@@ -256,9 +256,9 @@ const SampleWeek = () => {
 const TEAM = [
   { name: 'Benjie Sumile', role: 'Database Administrator', photo: teamBenjie, tint: 'from-sky-500 to-blue-800' },
   { name: 'Jovannie Congson', role: 'AI/Algorithms Developer', photo: teamJovannie, tint: 'from-blue-600 to-indigo-900' },
-  { name: 'Lourence Zambas', role: 'Capstone Team', photo: teamLourence, tint: 'from-amber-400 to-yellow-700' },
+  { name: 'Lourence Zambas', role: 'UI/UX Designer', photo: teamLourence, tint: 'from-amber-400 to-yellow-700' },
   { name: 'Marco Montellano', role: 'Project & Documentation Manager', photo: teamMarco, tint: 'from-indigo-500 to-blue-900' },
-  { name: 'Vence Peter Doble', role: 'Capstone Team', photo: teamVence, tint: 'from-sky-600 to-blue-900' },
+  { name: 'Vence Peter Doble', role: 'Program Manager', photo: teamVence, tint: 'from-sky-600 to-blue-900' },
   { name: 'Vincent Bernabe Romeo', role: 'Lead Developer', photo: teamVincent, tint: 'from-blue-500 to-indigo-800' },
 ];
 

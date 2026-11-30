@@ -532,7 +532,9 @@ const ProfilePage = () => {
                     <Field key={l} label={l}><Bone className="h-[42px] w-full rounded-lg" /></Field>
                   ))}
                 </div>
-                <Field label="Skills / occupation"><Bone className="h-[42px] w-full rounded-lg" /></Field>
+                {user?.role !== 'student' && (
+                  <Field label="Skills / occupation"><Bone className="h-[42px] w-full rounded-lg" /></Field>
+                )}
               </Section>
               <Section icon={Info} title="About you" description="A short bio and how your name appears to others.">
                 <Field label="Bio"><Bone className="h-28 w-full rounded-lg" /></Field>
@@ -676,10 +678,13 @@ const ProfilePage = () => {
                   <input id="phoneNumber" name="phoneNumber" type="tel" value={formData.phoneNumber} onChange={handleChange} className={inputClass} placeholder="09XX XXX XXXX" autoComplete="tel" />
                 </Field>
               </div>
-              {/* NOTE: bound to `address` in the API, but labelled as skills. Rename one side when you can. */}
-              <Field id="address" label="Skills / occupation">
-                <input id="address" name="address" type="text" value={formData.address} onChange={handleChange} className={inputClass} placeholder="e.g. UX designer, full-stack developer" />
-              </Field>
+              {/* Faculty and staff only — not relevant to a student's profile.
+                  NOTE: bound to `address` in the API, though labelled as skills. */}
+              {user?.role !== 'student' && (
+                <Field id="address" label="Skills / occupation">
+                  <input id="address" name="address" type="text" value={formData.address} onChange={handleChange} className={inputClass} placeholder="e.g. UX designer, full-stack developer" />
+                </Field>
+              )}
             </Section>
 
             {/* About */}

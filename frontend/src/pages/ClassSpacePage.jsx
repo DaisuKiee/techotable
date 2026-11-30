@@ -999,19 +999,36 @@ const ClassSpacePage = () => {
                 )
               ) : showFolderGrid ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 sk-stagger">
-                  {groupedClasses.map(([sectionCode, classes]) => (
-                    <button
-                      key={sectionCode}
-                      type="button"
-                      onClick={() => setFilterSection(sectionCode)}
-                      title={`Open ${sectionCode}: ${classes.length} ${classes.length === 1 ? 'class' : 'classes'}`}
-                      className="group flex flex-col items-center gap-1 rounded-2xl p-3 transition-colors hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 dark:hover:bg-gray-800"
-                    >
-                      <FolderGlyph />
-                      <span className="mt-1 w-full truncate text-center text-sm font-semibold text-gray-900 dark:text-gray-100">{sectionCode}</span>
-                      <span className="text-xs text-gray-500 dark:text-gray-400">{classes.length} {classes.length === 1 ? 'class' : 'classes'}</span>
-                    </button>
-                  ))}
+                  {groupedClasses.map(([sectionCode, classes]) => {
+                    // Published vs draft for the section, so staff can see at a glance
+                    // which sections' schedules are live and which still need publishing.
+                    const published = classes.filter((c) => c.isPublished).length;
+                    const total = classes.length;
+                    const allPublished = published === total;
+                    const nonePublished = published === 0;
+                    const statusText = allPublished ? 'published' : nonePublished ? 'draft' : `${published} of ${total} published`;
+                    return (
+                      <button
+                        key={sectionCode}
+                        type="button"
+                        onClick={() => setFilterSection(sectionCode)}
+                        title={`Open ${sectionCode}: ${classes.length} ${classes.length === 1 ? 'class' : 'classes'} — ${statusText}`}
+                        className="group flex flex-col items-center gap-1 rounded-2xl p-3 transition-colors hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 dark:hover:bg-gray-800"
+                      >
+                        <FolderGlyph />
+                        <span className="mt-1 w-full truncate text-center text-sm font-semibold text-gray-900 dark:text-gray-100">{sectionCode}</span>
+                        <span className="text-xs text-gray-500 dark:text-gray-400">{classes.length} {classes.length === 1 ? 'class' : 'classes'}</span>
+                        <span className={`mt-0.5 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          allPublished
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                        }`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${allPublished ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                          {allPublished ? 'Published' : nonePublished ? 'Draft' : `${published}/${total} published`}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 sk-stagger">

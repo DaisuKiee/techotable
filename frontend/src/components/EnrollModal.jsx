@@ -220,8 +220,8 @@ const EnrollModal = ({ studentType = 'regular', onClose }) => {
                   <div className="text-sm space-y-1">
                     <p className="text-red-700 dark:text-red-300">{result.message}</p>
                     <p className="text-xs text-red-600 dark:text-red-400">
-                      💡 Make sure you're using the correct 8-character enrollment code,
-                      not a subject code like "CC 112" or section name.
+                      💡 Make sure you're using the correct 8-character course class code,
+                      not a catalog code like "CC 112" or a section name.
                     </p>
                   </div>
                 </div>

@@ -277,7 +277,7 @@ exports.getMyClassSpaces = async (req, res) => {
             enrollmentStatus: student.enrollmentStatus,
           },
           message: isIrregular
-            ? 'Enter a subject class code to join a class'
+            ? 'Enter a course class code to join a class'
             : 'Enter your section enrollment code to join your section',
         });
       }
@@ -408,7 +408,7 @@ exports.getClassSpaceById = async (req, res) => {
  * Enrollment
  * ------------------------------------------------------------------ */
 
-// @desc    Join by code. Section code for regular students, subject class code for irregular.
+// @desc    Join by code. Section code for regular students, course class code for irregular.
 // @route   POST /api/classSpaces/join
 // @access  Private (students)
 exports.joinByCode = async (req, res) => {
@@ -483,7 +483,7 @@ exports.joinByCode = async (req, res) => {
       if (!classSpace) {
         return res.status(404).json({
           success: false,
-          message: 'Invalid subject enrollment code. Please check and try again.',
+          message: 'Invalid course enrollment code. Enter the 8-character course class code from your instructor (not a catalog code like "CC 112" or a section name).',
         });
       }
 
@@ -525,13 +525,13 @@ exports.joinByCode = async (req, res) => {
     });
 
     if (!section) {
-      // Check if it might be a subject class code (for irregular students)
+      // Check if it might be a course class code (used by irregular students)
       const asClass = await ClassSpace.findOne({ classCode: raw, isActive: true });
       if (asClass) {
         return res.status(400).json({
           success: false,
           message:
-            'That is a subject class code. Regular students join with a section enrollment code from their program manager. Irregular students can use the correct 8-character enrollment code, not a subject code like \'CC 112\' or section name.',
+            'That is a course class code, which irregular students use to join one course. As a regular student, join your whole section with the section enrollment code from your program manager.',
         });
       }
       return res.status(404).json({

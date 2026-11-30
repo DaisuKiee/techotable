@@ -971,7 +971,7 @@ const ClassSpacePage = () => {
                     <div className="mt-6 grid gap-3 text-left sm:grid-cols-2">
                       {[
                         { type: 'regular', icon: Users, title: 'I have a section code', body: 'Regular students. You get every course of your section at once.', hex: '#2563eb' },
-                        { type: 'irregular', icon: BookOpen, title: 'I have a subject code', body: 'Irregular students. Add your courses one at a time.', hex: '#2563eb' },
+                        { type: 'irregular', icon: BookOpen, title: 'I have a course code', body: 'Irregular students. Add your courses one at a time.', hex: '#2563eb' },
                       ].map((o) => (
                         <button
                           key={o.type}

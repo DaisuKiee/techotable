@@ -194,8 +194,10 @@ const signatories = ({ preparedBy = '', preparedByRole = 'Scheduling Officer', c
     <div class="sign-row">
       <div class="sign-col">
         <div class="label">Prepared by:</div>
-        <div class="name">${esc(preparedBy || chairman)}</div>
-        <div class="role">${esc(preparedBy ? preparedByRole : 'Chairman,')}</div>
+        <div class="sign-col center">
+        <div class="name"><b>${esc(preparedBy || chairman)}</b></div>
+        <div class="role">Chairman</div>
+        </div>
       </div>
       <div class="sign-col center">
         <div class="label">Reviewed &amp; Certified True &amp; Correct:</div>
@@ -204,8 +206,8 @@ const signatories = ({ preparedBy = '', preparedByRole = 'Scheduling Officer', c
       </div>
     </div>
     <div class="sign-row approved">
-      <div class="sign-col center">
         <div class="label">Approved:</div>
+        <div class="sign-col center">
         <div class="name strong">${esc(director)}</div>
         <div class="role">Campus Director</div>
       </div>

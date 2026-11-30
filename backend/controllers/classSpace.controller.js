@@ -59,6 +59,15 @@ const DETAIL_POPULATE = [
 /** The Student document for the logged-in user, or null. */
 const getStudentFor = (user) => Student.findOne({ user: user._id });
 
+/** The timetable slots of a class space's schedule (handles a missing or
+ *  array-shaped ref). Used to check an irregular student isn't double-booked. */
+const scheduleSlotsForSpace = async (cs) => {
+  const ref = Array.isArray(cs?.schedule) ? cs.schedule[0] : cs?.schedule;
+  if (!ref) return [];
+  const sched = await Schedule.findById(ref).select('timeSlots').lean();
+  return sched?.timeSlots || [];
+};
+
 // Shared with the schedule controller: `Schedule.room` is a String holding a
 // Room id, so it can't be populated and needs resolving to a label.
 const { attachNestedScheduleRoomLabels: attachRoomLabels } = require('../utils/roomLabel');
@@ -504,6 +513,27 @@ exports.joinByCode = async (req, res) => {
           success: false,
           message: `You have already joined ${classSpace.subject?.subjectCode}`,
         });
+      }
+
+      // Don't let an irregular student double-book their own time: the course
+      // they're joining must not overlap a class they're already enrolled in,
+      // even one from another program. A clash is refused, with the conflict named.
+      const newSlots = await scheduleSlotsForSpace(classSpace);
+      if (newSlots.length) {
+        const mine = await ClassSpace.find({ 'enrolledStudents.student': student._id, isActive: true })
+          .select('subject schedule').populate('subject', 'subjectCode').lean();
+        for (const other of mine) {
+          if (String(other._id) === String(classSpace._id)) continue;
+          const otherSlots = await scheduleSlotsForSpace(other);
+          const clash = newSlots.find((ns) =>
+            otherSlots.some((os) => ns.day === os.day && timeSlotsOverlap(ns, os)));
+          if (clash) {
+            return res.status(400).json({
+              success: false,
+              message: `This course clashes with ${other.subject?.subjectCode || 'a class you already have'} on ${clash.day}, ${clash.startTime}–${clash.endTime}. Choose a course that fits a free time slot.`,
+            });
+          }
+        }
       }
 
       await addStudentToSpace(classSpace, student, 'subject');

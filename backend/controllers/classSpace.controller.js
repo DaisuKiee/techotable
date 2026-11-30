@@ -427,8 +427,20 @@ exports.joinByCode = async (req, res) => {
       });
     }
 
-    /* ---- irregular: the code identifies ONE subject ---- */
-    if (student.studentType === 'irregular') {
+    // An explicitly-set student type wins. When it is unset — many students were
+    // never marked regular or irregular — infer it from the code itself, which is
+    // the real signal: a published course class code means they are enrolling
+    // course-by-course (irregular); otherwise it's a section code (regular). The
+    // type is recorded on a successful join, so it is set from then on.
+    let mode = student.studentType;
+    if (mode !== 'regular' && mode !== 'irregular') {
+      const asCourse = await ClassSpace.findOne({ classCode: raw, isActive: true, isPublished: true })
+        .select('_id').lean();
+      mode = asCourse ? 'irregular' : 'regular';
+    }
+
+    /* ---- irregular: the code identifies ONE course ---- */
+    if (mode === 'irregular') {
       // First, try to find ClassSpace by classCode
       let classSpace = await ClassSpace.findOne({ classCode: raw, isActive: true, isPublished: true })
         .populate('subject', 'subjectCode subjectName units program');
@@ -501,7 +513,12 @@ exports.joinByCode = async (req, res) => {
         { _id: student._id },
         {
           $addToSet: { subjectCodes: subjectCode },
-          $set: { enrollmentStatus: 'enrolled' },
+          $set: {
+            enrollmentStatus: 'enrolled',
+            // Mark them irregular if they weren't set yet, so future joins are
+            // routed correctly without an admin having to set the type by hand.
+            ...(student.studentType === 'irregular' ? {} : { studentType: 'irregular' }),
+          },
         }
       );
 

@@ -912,8 +912,12 @@ const LandingPage = () => {
             <p className="text-sm sm:text-base md:text-lg lg:text-xl xl:text-2xl text-gray-100 mb-8 sm:mb-10 leading-relaxed drop-shadow-lg max-w-3xl mx-auto px-4">
               Clash-free class timetables for the College of Technology Education,
               built by a constraint solver and fine-tuned by drag and drop.
+              <br/>
               <span className="text-yellow-300 font-semibold"> No double-booked teachers, rooms, or sections.</span>
-            </p>
+              
+              </p>
+              
+            
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
               <button

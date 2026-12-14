@@ -159,6 +159,7 @@ app.use('/api/ai', aiLimiter, require('./routes/aiChat.routes'));
 app.use('/api/import', uploadLimiter, require('./routes/import.routes'));
 app.use('/api/terms', require('./routes/term.routes'));
 app.use('/api/faculty-invites', require('./routes/facultyInvite.routes'));
+app.use('/api/signatories', require('./routes/signatory.routes'));
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {

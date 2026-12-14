@@ -10,7 +10,7 @@ import { Bone, SkeletonRegion } from '../components/ui/Skeleton';
 import BaseModal from '../components/BaseModal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import StatCard from '../components/StatCard';
-import { termAPI, getErrorMessage } from '../services/api';
+import { termAPI, signatoryAPI, getErrorMessage } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLiveRefresh } from '../context/NotificationContext';
 
@@ -394,11 +394,118 @@ const ArchiveTab = ({ program }) => {
   );
 };
 
+/* ---------------- Dean & Campus Director signatories ---------------- */
+
+// Lets the scheduling office set the Dean and Campus Director names that appear
+// on official timetable exports. A blank field falls back to the Faculty
+// position record (Dean / CD), so nothing is hard-coded.
+const SignatoryModal = ({ onClose, onSaved }) => {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [deanName, setDeanName] = useState('');
+  const [campusDirectorName, setCampusDirectorName] = useState('');
+  const [resolved, setResolved] = useState({ dean: '', campusDirector: '' });
+
+  useEffect(() => {
+    let alive = true;
+    signatoryAPI.getInstitution()
+      .then((res) => {
+        if (!alive) return;
+        const d = res.data?.data || {};
+        setDeanName(d.deanName || '');
+        setCampusDirectorName(d.campusDirectorName || '');
+        setResolved({ dean: d.resolvedDean || '', campusDirector: d.resolvedCampusDirector || '' });
+      })
+      .catch((err) => { if (alive) setError(getErrorMessage(err, 'Could not load signatory names')); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError('');
+    try {
+      await signatoryAPI.updateInstitution({ deanName, campusDirectorName });
+      toast.success('Signatory names updated');
+      onSaved();
+    } catch (err) {
+      setError(getErrorMessage(err, 'Could not save signatory names'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30 dark:border-gray-600 dark:bg-gray-700 dark:text-white';
+
+  return (
+    <BaseModal
+      isOpen
+      onClose={onClose}
+      title="Dean & Campus Director"
+      subtitle="Names shown on official timetable exports"
+      icon={Users}
+      size="medium"
+      formId="signatory-form"
+      loading={saving}
+      submitText="Save names"
+    >
+      <form id="signatory-form" onSubmit={submit} className="space-y-5 p-5 sm:p-6">
+        {error && (
+          <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-900/20 dark:text-red-200">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" /> {error}
+          </p>
+        )}
+
+        <p className="flex items-start gap-2 rounded-lg bg-blue-50 p-3 text-xs text-blue-900 dark:bg-blue-900/20 dark:text-blue-100">
+          <Info className="mt-0.5 h-4 w-4 flex-shrink-0" />
+          These names appear in the signatory section of every official export (PDF and Excel, portrait and landscape). Leave a field blank to use the registered Dean / Campus Director account instead.
+        </p>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Dean&apos;s full name</label>
+          <input
+            type="text"
+            value={deanName}
+            onChange={(e) => setDeanName(e.target.value)}
+            placeholder={resolved.dean || 'e.g. Juan Dela Cruz'}
+            disabled={loading}
+            className={input}
+          />
+          {!loading && resolved.dean && !deanName.trim() && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Currently using the Dean account: <span className="font-medium">{resolved.dean}</span></p>
+          )}
+        </div>
+
+        <div>
+          <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">Campus Director&apos;s full name</label>
+          <input
+            type="text"
+            value={campusDirectorName}
+            onChange={(e) => setCampusDirectorName(e.target.value)}
+            placeholder={resolved.campusDirector || 'e.g. Maria Santos'}
+            disabled={loading}
+            className={input}
+          />
+          {!loading && resolved.campusDirector && !campusDirectorName.trim() && (
+            <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Currently using the Campus Director account: <span className="font-medium">{resolved.campusDirector}</span></p>
+          )}
+        </div>
+      </form>
+    </BaseModal>
+  );
+};
+
 /* ---------------- Page ---------------- */
 
 const SemesterPage = () => {
   const { user } = useAuth();
   const canManage = ['admin', 'scheduling_officer', 'program_manager'].includes(user?.role);
+  // Dean / Campus Director names shown on exports — editable by scheduling staff
+  // and program chairpersons (program managers), who prepare the official forms.
+  const canEditSignatories = ['admin', 'scheduling_officer', 'program_manager'].includes(user?.role);
+  const [showSignatoryModal, setShowSignatoryModal] = useState(false);
   // Each program has its own semesters. Managers are fixed to theirs; the
   // scheduling office picks which program to look at.
   const isManager = user?.role === 'program_manager';
@@ -461,9 +568,9 @@ const SemesterPage = () => {
     <Layout>
       <div className="mx-auto max-w-6xl p-4 md:p-6">
         <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-          <div>
+          <div className="min-w-0">
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white md:text-3xl">Semesters{program ? ` · ${program}` : ''}</h1>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+            <p className="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-400">
               {isManager
                 ? `When ${program}'s semesters start and end. Your sections follow the current semester automatically; finished ones move to the Archive.`
                 : 'Each program has its own semesters. Its sections follow its current semester automatically; finished ones move to the Archive.'}
@@ -485,15 +592,28 @@ const SemesterPage = () => {
               </div>
             )}
           </div>
-          {canManage && tab === 'terms' && (
-            <button
-              type="button"
-              onClick={() => setModal({ academicYear: suggestYear(list || []) })}
-              disabled={!list}
-              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
-            >
-              <Plus className="h-4 w-4" /> Set up school year
-            </button>
+          {tab === 'terms' && (canManage || canEditSignatories) && (
+            <div className="flex flex-shrink-0 flex-wrap items-center gap-2 md:flex-nowrap">
+              {canEditSignatories && (
+                <button
+                  type="button"
+                  onClick={() => setShowSignatoryModal(true)}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 shadow-sm hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+                >
+                  <Users className="h-4 w-4" /> Dean &amp; Campus Director
+                </button>
+              )}
+              {canManage && (
+                <button
+                  type="button"
+                  onClick={() => setModal({ academicYear: suggestYear(list || []) })}
+                  disabled={!list}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-60"
+                >
+                  <Plus className="h-4 w-4" /> Set up school year
+                </button>
+              )}
+            </div>
           )}
         </div>
 
@@ -669,6 +789,13 @@ const SemesterPage = () => {
           canPickAll={!isManager}
           onClose={() => setModal(null)}
           onSaved={() => { setModal(null); load(); }}
+        />
+      )}
+
+      {showSignatoryModal && (
+        <SignatoryModal
+          onClose={() => setShowSignatoryModal(false)}
+          onSaved={() => setShowSignatoryModal(false)}
         />
       )}
 

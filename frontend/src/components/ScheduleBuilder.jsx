@@ -439,7 +439,7 @@ const ScheduleBuilder = ({
 
       const hhmm = t.time.split('-')[0];
       if (nightCellBlocked(day, hhmm)) {
-        return { ok: false, reason: day === 'Saturday' ? 'Night Saturday runs 7 AM–7 PM' : 'Night classes run 4–10 PM on weekdays' };
+        return { ok: false, reason: day === 'Saturday' ? 'Evening Saturday runs 7 AM–7 PM' : 'Evening classes run 4–10 PM on weekdays' };
       }
       const blocking = entriesAt(day, hhmm).filter(entry => !isIgnored(entry));
 

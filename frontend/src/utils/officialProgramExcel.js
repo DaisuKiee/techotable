@@ -285,22 +285,43 @@ const summaryBlock = (ws, startRow, subjects, lastHeading, rightOf) => {
   return lastRow + 1;
 };
 
-/** Prepared by / Reviewed & Certified / Approved, as printed on the form. */
+// Resolve a program's chairperson name from the /signatories map (keyed by
+// upper-case program code). '' when unknown.
+const chairpersonFor = (program, chairpersons = {}) =>
+  (chairpersons && program) ? (chairpersons[String(program).toUpperCase()] || '') : '';
+
+// For Program by Teacher: the chairperson of the program where the teacher
+// carries the most units. Ties resolve to the first program code alphabetically.
+const chairpersonForTopLoad = (list = [], chairpersons = {}) => {
+  const unitsByProgram = {};
+  (list || []).forEach((s) => {
+    const p = String(s.program || '').toUpperCase();
+    if (!p) return;
+    unitsByProgram[p] = (unitsByProgram[p] || 0) + (subjectUnits(s) || 0);
+  });
+  const top = Object.keys(unitsByProgram).sort((a, b) =>
+    (unitsByProgram[b] - unitsByProgram[a]) || a.localeCompare(b))[0];
+  return top ? (chairpersons?.[top] || '') : '';
+};
+
+/** Prepared by (Chairperson) / Reviewed & Certified / Approved, as printed on
+ *  the form. All names are resolved from live accounts/records and passed in —
+ *  none are hard-coded. A missing name leaves a blank line. */
 const signatories = (ws, startRow, {
-  preparedBy = '', preparedByRole = 'Scheduling Officer',
-  chairman = '', dean = 'LOVELLA CHRISTIANNE A. GULLE', director = 'ROWENA P. DATO-ON',
+  preparedBy = '', chairperson = '', chairman = '', dean = '', director = '',
 } = {}) => {
   const left = PANEL_FIRST;
   const right = 15; // O
   const small = { size: 7.5 };
+  const chairName = chairperson || preparedBy || chairman;
 
   put(ws, startRow, left, 'Prepared by:', { font: small });
   put(ws, startRow, right, 'Reviewed & Certified True & Correct:', { font: small });
 
   const nameRow = startRow + 2;
-  put(ws, nameRow, left, (preparedBy || chairman) || null, { font: { size: 8 } });
-  put(ws, nameRow, right, dean, { font: { size: 8, bold: true } });
-  put(ws, nameRow + 1, left, preparedBy ? preparedByRole : 'Chairman,', { font: { size: 7 } });
+  put(ws, nameRow, left, chairName || null, { font: { size: 8 } });
+  put(ws, nameRow, right, dean || null, { font: { size: 8, bold: true } });
+  put(ws, nameRow + 1, left, 'Chairperson', { font: { size: 7 } });
   put(ws, nameRow + 1, right, 'Dean, College of Technology & Engineering', { font: { size: 7 } });
 
   const approvedRow = nameRow + 3;
@@ -308,17 +329,18 @@ const signatories = (ws, startRow, {
   put(ws, approvedRow, PANEL_FIRST, 'Approved:',
     { font: small, alignment: { horizontal: 'center' } });
   ws.mergeCells(approvedRow + 2, PANEL_FIRST, approvedRow + 2, PANEL_LAST);
-  put(ws, approvedRow + 2, PANEL_FIRST, director,
+  put(ws, approvedRow + 2, PANEL_FIRST, director || null,
     { font: { size: 8, bold: true }, alignment: { horizontal: 'center' } });
   ws.mergeCells(approvedRow + 3, PANEL_FIRST, approvedRow + 3, PANEL_LAST);
   put(ws, approvedRow + 3, PANEL_FIRST, 'Campus Director',
     { font: { size: 7 }, alignment: { horizontal: 'center' } });
 };
 
-const newSheet = (wb, name) => {
+const newSheet = (wb, name, orientation = 'landscape') => {
   const ws = wb.addWorksheet(name, {
     pageSetup: {
-      paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 1,
+      paperSize: 9, orientation: orientation === 'portrait' ? 'portrait' : 'landscape',
+      fitToPage: true, fitToWidth: 1, fitToHeight: orientation === 'portrait' ? 0 : 1,
       margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 },
     },
     views: [{ showGridLines: false }],
@@ -377,7 +399,7 @@ export const exportFacultyProgramExcel = async (schedules, filters = {}, faculty
         const first = list[0];
         const details = facultyDetails[id] || first.faculty || {};
         const subjects = uniqueSubjects(list);
-        const ws = newSheet(wb, sheetName(facultyName(first), index));
+        const ws = newSheet(wb, sheetName(facultyName(first), index), filters.orientation);
 
         letterhead(ws, marksIds, 'PROGRAM BY TEACHER',
           termLine(first.shift, first.semester, first.academicYear));
@@ -420,7 +442,7 @@ export const exportFacultyProgramExcel = async (schedules, filters = {}, faculty
           put(ws, row, PANEL_FIRST, line, { font: { size: 8 } });
         });
 
-        signatories(ws, row + 2, filters);
+        signatories(ws, row + 2, { ...filters, chairperson: chairpersonForTopLoad(list, filters.chairpersons) });
         placeFooter(ws, marksIds, row + 2);
       });
 
@@ -457,7 +479,7 @@ export const exportSectionProgramExcel = async (schedules, filters = {}) => {
       .forEach(([section, list], index) => {
         const first = list[0];
         const subjects = uniqueSubjects(list);
-        const ws = newSheet(wb, sheetName(section, index));
+        const ws = newSheet(wb, sheetName(section, index), filters.orientation);
 
         letterhead(ws, marksIds, 'PROGRAM BY SECTION',
           termLine(first.shift, first.semester, first.academicYear));
@@ -483,7 +505,7 @@ export const exportSectionProgramExcel = async (schedules, filters = {}) => {
         put(ws, row, 13, `Subjects: ${subjects.length}`, { font: { size: 8 } });
         put(ws, row, 16, `Hours/Week: ${weeklyHours(list)}`, { font: { size: 8 } });
 
-        signatories(ws, row + 3, filters);
+        signatories(ws, row + 3, { ...filters, chairperson: chairpersonFor(first.program, filters.chairpersons) });
         placeFooter(ws, marksIds, row + 3);
       });
 

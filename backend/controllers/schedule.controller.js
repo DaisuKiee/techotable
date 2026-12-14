@@ -1858,6 +1858,43 @@ exports.getConflicts = async (req, res) => {
   }
 };
 
+// @desc    Detect conflicts and propose a conflict-free fix for each
+// @route   GET /api/schedules/conflicts/resolutions
+// @access  Private (admin, scheduling_officer)
+exports.getConflictResolutions = async (req, res) => {
+  try {
+    const { proposeResolutions } = require('../services/conflictResolution.service');
+    const { academicYear, semester } = req.query;
+    const filter = {};
+    if (academicYear) filter.academicYear = academicYear;
+    if (semester !== undefined && semester !== '') filter.semester = parseInt(semester, 10);
+    const data = await proposeResolutions(filter);
+    res.json({ success: true, data });
+  } catch (error) {
+    sendError(res, error, 'Failed to propose conflict resolutions');
+  }
+};
+
+// @desc    Apply one proposed conflict resolution (re-validated before saving)
+// @route   POST /api/schedules/conflicts/resolve
+// @access  Private (admin, scheduling_officer)
+exports.applyConflictResolution = async (req, res) => {
+  try {
+    const { applyResolution } = require('../services/conflictResolution.service');
+    const result = await applyResolution(req.body || {});
+    if (!result.ok) {
+      return res.status(result.code || 400).json({
+        success: false,
+        requiresConfirmation: result.requiresConfirmation || false,
+        message: result.message,
+      });
+    }
+    res.json({ success: true, message: 'Conflict resolved.', data: result.data });
+  } catch (error) {
+    sendError(res, error, 'Failed to apply conflict resolution');
+  }
+};
+
 /* ------------------------------------------------------------------ *
  * Schedule builder assistant
  * ------------------------------------------------------------------ */

@@ -165,14 +165,14 @@ export const DOCS = [
       {
         type: 'p',
         text:
-          'Day sections are taught from the morning through the afternoon. Night sections are taught on weekday evenings and for a full day on Saturday, and the system keeps classes inside those windows on every screen — the builder grid, the generator and the exported form.',
+          'Day sections are taught from the morning through the afternoon. Evening sections are taught on weekday evenings and for a full day on Saturday, and the system keeps classes inside those windows on every screen — the builder grid, the generator and the exported form.',
       },
       {
         type: 'table',
         head: ['Shift', 'When classes may be placed'],
         rows: [
           ['Day', 'Monday to Saturday, through the daytime hours.'],
-          ['Night', 'Monday to Friday, 4 PM to 10 PM, and Saturday, 7 AM to 7 PM.'],
+          ['Evening', 'Monday to Friday, 4 PM to 10 PM, and Saturday, 7 AM to 7 PM.'],
         ],
       },
       {
@@ -238,7 +238,7 @@ export const DOCS = [
       {
         type: 'p',
         text:
-          'A finished timetable exports onto the official CTU program form, as a PDF ready to print or as an Excel file if it still needs editing. Night sections export on their own time grid.',
+          'A finished timetable exports onto the official CTU program form, as a PDF ready to print or as an Excel file if it still needs editing. Evening sections export on their own time grid.',
       },
     ],
   },

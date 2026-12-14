@@ -407,7 +407,7 @@ export const exportToOfficialPDF = (schedules, filters = {}) => {
           </div>
           <div class="info-item">
             <span class="info-label">Shift:</span>
-            <span>${group.shift}</span>
+            <span>${group.shift === 'Night' ? 'Evening' : 'Day'}</span>
           </div>
         </div>
         

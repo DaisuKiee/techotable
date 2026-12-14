@@ -185,23 +185,46 @@ const summaryRows = (subjects, rightColumn) => subjects.map((s) => `
     <td class="st">${esc(rightColumn(s))}</td>
   </tr>`).join('');
 
-/** Prepared by / Dean / Campus Director, as printed on the form. `preparedBy`
- *  is the person generating it (the scheduling officer's account), with
- *  `preparedByRole` as their title. `chairman` is still accepted for callers
- *  that set it explicitly. */
-const signatories = ({ preparedBy = '', preparedByRole = 'Scheduling Officer', chairman = '', dean = 'LOVELLA CHRISTIANNE A. GULLE', director = 'ROWENA P. DATO-ON' } = {}) => `
+// Resolve a program's chairperson name from the map the /signatories API
+// returned (keyed by upper-case program code). '' when unknown.
+const chairpersonFor = (program, chairpersons = {}) =>
+  (chairpersons && program) ? (chairpersons[String(program).toUpperCase()] || '') : '';
+
+// For Program by Teacher: the chairperson of the program where the teacher
+// carries the most units. Ties resolve to the first program code alphabetically.
+const chairpersonForTopLoad = (list = [], chairpersons = {}) => {
+  const unitsByProgram = {};
+  (list || []).forEach((s) => {
+    const p = String(s.program || '').toUpperCase();
+    if (!p) return;
+    unitsByProgram[p] = (unitsByProgram[p] || 0) + (subjectUnits(s) || 0);
+  });
+  const top = Object.keys(unitsByProgram).sort((a, b) =>
+    (unitsByProgram[b] - unitsByProgram[a]) || a.localeCompare(b))[0];
+  return top ? (chairpersons?.[top] || '') : '';
+};
+
+/** Prepared by (Chairperson) / Dean / Campus Director, as printed on the form.
+ *  All three names are resolved from live accounts/records and passed in — none
+ *  are hard-coded:
+ *   - `chairperson`: the program's assigned Chairperson/Scheduling Officer (for
+ *     Program by Teacher, the chairperson of the teacher's highest-load
+ *     program). Falls back to `preparedBy`/`chairman` when a program has none.
+ *   - `dean` / `director`: the Dean and Campus Director accounts.
+ *  A missing name prints a blank line rather than a placeholder. */
+const signatories = ({ preparedBy = '', chairperson = '', chairman = '', dean = '', director = '' } = {}) => `
   <div class="signoff">
     <div class="sign-row">
       <div class="sign-col">
         <div class="label">Prepared by:</div>
         <div class="sign-col center">
-        <div class="name"><b>${esc(preparedBy || chairman)}</b></div>
-        <div class="role">Chairman</div>
+        <div class="name"><b>${esc(chairperson || preparedBy || chairman)}</b></div>
+        <div class="role">Chairperson</div>
         </div>
       </div>
       <div class="sign-col center">
         <div class="label">Reviewed &amp; Certified True &amp; Correct:</div>
-        <div class="name strong">${esc(dean)}</div>
+        <div class="name strong">${esc(dean || '')}</div>
         <div class="role">Dean, College of Technology &amp; Engineering</div>
       </div>
     </div>
@@ -306,6 +329,19 @@ const PAGE_CSS = `
     .sheet:last-child { page-break-after: auto; }
   }`;
 
+// Portrait overrides, appended after PAGE_CSS so they win (same specificity).
+// The grid and the detail panel stack vertically instead of sitting side by
+// side, and the sheet narrows to A4 portrait width.
+const PORTRAIT_CSS = `
+  @page { size: A4 portrait; margin: 1cm; }
+  .sheet { max-width: 800px; }
+  .body { flex-direction: column; }
+  .grid-wrap { flex: 0 0 auto; width: 100%; }
+  .summary-pad { height: 40px; }`;
+
+const pageCss = (orientation) =>
+  (orientation === 'portrait' ? PAGE_CSS + PORTRAIT_CSS : PAGE_CSS);
+
 /** Opened during the click, before any await, so pop-up blockers allow it. */
 const openWindow = () => {
   const win = window.open('', '_blank');
@@ -313,12 +349,13 @@ const openWindow = () => {
   return win;
 };
 
-const writeSheets = (win, title, sheets, count, noun) => {
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(title)}</title><style>${PAGE_CSS}</style></head>
+const writeSheets = (win, title, sheets, count, noun, orientation = 'landscape') => {
+  const orientLabel = orientation === 'portrait' ? 'A4 portrait' : 'A4 landscape';
+  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${esc(title)}</title><style>${pageCss(orientation)}</style></head>
     <body>
       <div class="toolbar">
         <button onclick="window.print()">Print / Save as PDF</button>
-        <span>${count} ${noun}${count === 1 ? '' : 's'} &middot; one page each &middot; A4 landscape</span>
+        <span>${count} ${noun}${count === 1 ? '' : 's'} &middot; one page each &middot; ${orientLabel}</span>
       </div>
       ${sheets}
     </body></html>`);
@@ -328,7 +365,8 @@ const writeSheets = (win, title, sheets, count, noun) => {
 /** "1st Semester 2026-2027", the way the form writes it. */
 export const termLine = (shift, semester, academicYear) => {
   const sem = Number(semester) === 2 ? '2nd' : Number(semester) === 3 ? 'Summer' : '1st';
-  const programShift = String(shift || 'Day').toUpperCase();
+  // Stored value stays 'Night'; the form reads "EVENING PROGRAM".
+  const programShift = (String(shift) === 'Night' ? 'EVENING' : 'DAY');
   return `${programShift} PROGRAM, ${sem} Semester ${academicYear || ''}`.trim();
 };
 
@@ -363,6 +401,9 @@ export const exportFacultyProgram = async (schedules, filters = {}, facultyDetai
       const details = facultyDetails[id] || first.faculty || {};
       const subjects = uniqueSubjects(list);
       const totalUnits = subjects.reduce((sum, s) => sum + subjectUnits(s), 0);
+      // GULBE: the chairperson signatory is the chair of the program where this
+      // teacher carries the most units. Ties fall to the first by code.
+      const chairperson = chairpersonForTopLoad(list, filters.chairpersons);
       const degree = (d) => `
         <div class="field"><span class="k">${d.label}</span><span class="v">${esc(d.degree)}</span>
           <span class="k">Major:</span><span class="v">${esc(d.major)}</span>
@@ -400,14 +441,14 @@ export const exportFacultyProgram = async (schedules, filters = {}, facultyDetai
               <div>Extension: ${esc(details.extensionInvolvement || '')}</div>
               <div>Research: ${esc(details.researchInvolvement || '')}</div>
             </div>
-            ${signatories(filters)}
+            ${signatories({ ...filters, chairperson })}
           </div>
         </div>
         ${formFooterHtml(logos)}
       </div>`;
     }).join('');
 
-  writeSheets(win, 'Program by Teacher - CTU Daanbantayan', sheets, byFaculty.size, 'teacher');
+  writeSheets(win, 'Program by Teacher - CTU Daanbantayan', sheets, byFaculty.size, 'teacher', filters.orientation);
 };
 
 /**
@@ -440,6 +481,8 @@ export const exportSectionProgram = async (schedules, filters = {}) => {
       const subjects = uniqueSubjects(list);
       const totalUnits = subjects.reduce((sum, s) => sum + subjectUnits(s), 0);
       const students = studentCount(first);
+      // The chairperson of this section's program (resolved from live accounts).
+      const chairperson = chairpersonFor(first.program, filters.chairpersons);
 
       return `<div class="sheet">
         ${letterhead('PROGRAM BY SECTION', termLine(first.shift, first.semester, first.academicYear), logos)}
@@ -472,14 +515,14 @@ export const exportSectionProgram = async (schedules, filters = {}) => {
               <span>Courses: ${subjects.length}</span>
               <span>Hours/Week: ${weeklyHours(list)}</span>
             </div>
-            ${signatories(filters)}
+            ${signatories({ ...filters, chairperson })}
           </div>
         </div>
         ${formFooterHtml(logos)}
       </div>`;
     }).join('');
 
-  writeSheets(win, 'Program by Section - CTU Daanbantayan', sheets, bySection.size, 'section');
+  writeSheets(win, 'Program by Section - CTU Daanbantayan', sheets, bySection.size, 'section', filters.orientation);
 };
 
 const officialProgramExport = { exportFacultyProgram, exportSectionProgram };

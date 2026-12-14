@@ -5,7 +5,7 @@ import {
   Users, BookOpen, DoorOpen, Calendar,
   BarChart3, GraduationCap, LogOut, Menu, X, CalendarRange,
   User, Settings, FileText,
-  Layers, Home, Activity, ChevronDown, Sun, Moon, AlertTriangle
+  Layers, Home, Activity, ChevronDown, Sun, Moon, AlertTriangle, Pin, PinOff
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useLiveRefresh } from '../context/NotificationContext';
@@ -19,6 +19,9 @@ import { fileUrl } from '../utils/fileUrl';
 
 /** Nav categories the user has collapsed. Remembered between visits. */
 const COLLAPSED_GROUPS_KEY = 'layout.collapsedNavGroups';
+
+/** Whether the user pinned the sidebar open. Remembered across sessions. */
+const SIDEBAR_PIN_KEY = 'layout.sidebarPinned';
 
 const STAFF = ['admin', 'scheduling_officer', 'program_manager'];
 
@@ -194,7 +197,8 @@ const AppShell = ({ children }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [sidebarExpanded, setSidebarExpanded] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(() => readStored(SIDEBAR_PIN_KEY, false));
+  const [sidebarExpanded, setSidebarExpanded] = useState(() => readStored(SIDEBAR_PIN_KEY, false));
   const [collapsedGroups, setCollapsedGroups] = useState(readCollapsedGroups);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [mobileUserMenuOpen, setMobileUserMenuOpen] = useState(false);
@@ -301,6 +305,8 @@ const AppShell = ({ children }) => {
   };
   const onSidebarLeave = () => {
     clearTimeout(hoverTimer.current);
+    // Pinned: stay open regardless of where the cursor goes.
+    if (sidebarPinned) return;
     hoverTimer.current = setTimeout(() => setSidebarExpanded(false), 200);
   };
   // Keyboard users get the labels too: expand while focus is inside
@@ -309,7 +315,19 @@ const AppShell = ({ children }) => {
     setSidebarExpanded(true);
   };
   const onSidebarBlur = (e) => {
+    if (sidebarPinned) return;
     if (!e.currentTarget.contains(e.relatedTarget)) setSidebarExpanded(false);
+  };
+  // Pin / unpin: pinning locks the sidebar open; unpinning restores the
+  // hover-to-expand behaviour and collapses it. The choice is remembered.
+  const toggleSidebarPin = () => {
+    clearTimeout(hoverTimer.current);
+    setSidebarPinned((prev) => {
+      const next = !prev;
+      setSidebarExpanded(next);
+      writeStored(SIDEBAR_PIN_KEY, next);
+      return next;
+    });
   };
 
   // Get avatar URL
@@ -538,20 +556,35 @@ const AppShell = ({ children }) => {
         } shadow-2xl`}
       >
         {/* Logo Section */}
-        <div className="relative flex items-center py-5 px-4 border-b border-blue-500/30 dark:border-dark-border-subtle">
-          <Link to="/dashboard" className="flex items-center gap-3 min-w-0" aria-label="Dashboard">
+        <div className="flex items-center gap-2 py-5 px-4 border-b border-blue-500/30 dark:border-dark-border-subtle">
+          <Link to="/dashboard" className="flex items-center gap-3 min-w-0 flex-1" aria-label="Dashboard">
             <div className="w-12 h-12 flex-shrink-0 flex items-center justify-center">
               <img src={ctuLogo} alt="CTU" className="w-11 h-11 drop-shadow" />
             </div>
-            <div className={`overflow-hidden transition-all duration-300 ${
-              sidebarExpanded ? 'w-auto opacity-100' : 'w-0 opacity-0'
+            <div className={`min-w-0 overflow-hidden transition-all duration-300 ${
+              sidebarExpanded ? 'flex-1 opacity-100' : 'w-0 opacity-0'
             }`}>
-              <h1 className="text-white dark:text-dark-text-primary font-bold text-base whitespace-nowrap">CTU Daanbantayan</h1>
-              <p className="text-blue-200 dark:text-dark-text-muted text-xs whitespace-nowrap">
+              <h1 className="text-white dark:text-dark-text-primary font-bold text-sm leading-tight truncate">CTU Daanbantayan</h1>
+              <p className="text-blue-200 dark:text-dark-text-muted text-xs truncate">
                 {user?.program ? `${user.program} · Timetable` : 'Timetable System'}
               </p>
             </div>
           </Link>
+          {/* Pin / unpin the sidebar open. In the flex flow so it reserves its
+              own space (never overlaps the title); collapses to nothing on the
+              narrow icon rail. */}
+          <button
+            type="button"
+            onClick={toggleSidebarPin}
+            aria-pressed={sidebarPinned}
+            title={sidebarPinned ? 'Unpin Sidebar' : 'Pin Sidebar'}
+            aria-label={sidebarPinned ? 'Unpin Sidebar' : 'Pin Sidebar'}
+            className={`flex-shrink-0 flex h-8 items-center justify-center rounded-lg text-blue-100 transition-all duration-200 hover:bg-white/15 dark:text-dark-text-secondary dark:hover:bg-dark-hover ${
+              sidebarExpanded ? 'w-8 opacity-100' : 'w-0 opacity-0 pointer-events-none'
+            }`}
+          >
+            {sidebarPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+          </button>
         </div>
 
         {/* Navigation */}

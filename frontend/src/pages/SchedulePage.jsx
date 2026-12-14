@@ -2,7 +2,7 @@ import { useConfirm } from '../context/ConfirmContext';
 import { Link, useSearchParams } from 'react-router-dom';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Layout from '../components/Layout';
-import { scheduleAPI, subjectAPI, sectionAPI, facultyAPI, roomAPI, getErrorMessage } from '../services/api';
+import { scheduleAPI, subjectAPI, sectionAPI, facultyAPI, roomAPI, signatoryAPI, getErrorMessage } from '../services/api';
 import useCachedData from '../hooks/useCachedData';
 import toast from 'react-hot-toast';
 import {
@@ -15,6 +15,7 @@ import {
 import ScheduleModal from '../components/ScheduleModal';
 import GenerateScheduleModal from '../components/GenerateScheduleModal';
 import ConflictWarning from '../components/ConflictWarning';
+import ConflictResolverModal from '../components/ConflictResolverModal';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { exportToCSV, exportToOfficialPDF, exportToPrintableHTML, exportWeeklyTimetable } from '../utils/scheduleExport';
 import { exportFacultyProgram, exportSectionProgram } from '../utils/officialProgramExport';
@@ -184,6 +185,11 @@ const SchedulePage = () => {
   const [allSections, setAllSections] = useState([]);
   const [faculty, setFaculty] = useState([]);
   const [rooms, setRooms] = useState([]);
+  // Official-export signatories resolved from live accounts (Dean, Campus
+  // Director, per-program Chairperson map). Null until loaded.
+  const [signatories, setSignatories] = useState(null);
+  // Paper orientation for the official CTU form exports.
+  const [exportOrientation, setExportOrientation] = useState('landscape');
 
   // Filters & view state
   const [searchTerm, setSearchTerm] = useState('');
@@ -209,6 +215,7 @@ const SchedulePage = () => {
   const [modalMode, setModalMode] = useState('edit');
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showConflictWarning, setShowConflictWarning] = useState(false);
+  const [showConflictResolver, setShowConflictResolver] = useState(false);
   const [confirmDialog, setConfirmDialog] = useState({
     isOpen: false,
     title: '',
@@ -324,10 +331,11 @@ const SchedulePage = () => {
     let cancelled = false;
 
     (async () => {
-      const [sectionsRes, facultyRes, roomsRes] = await Promise.allSettled([
+      const [sectionsRes, facultyRes, roomsRes, signatoriesRes] = await Promise.allSettled([
         sectionAPI.getAllLightweight(), // lightweight mode is much faster
         facultyAPI.getAll({ isActive: true }),
-        roomAPI.getAll({ isActive: true })
+        roomAPI.getAll({ isActive: true }),
+        signatoryAPI.get()
       ]);
       if (cancelled) return;
 
@@ -339,6 +347,12 @@ const SchedulePage = () => {
 
       if (roomsRes.status === 'fulfilled') setRooms(roomsRes.value.data.data || []);
       else console.error('Load rooms error:', roomsRes.reason);
+
+      // Dean / Campus Director / per-program Chairperson for official exports,
+      // resolved from live accounts. A failure here is harmless — the export
+      // just prints blank signatory lines instead.
+      if (signatoriesRes.status === 'fulfilled') setSignatories(signatoriesRes.value.data.data || null);
+      else console.error('Load signatories error:', signatoriesRes.reason);
     })();
 
     return () => {
@@ -806,7 +820,35 @@ const SchedulePage = () => {
     return sortedSchedules;
   }, [selectedSchedules, sortedSchedules]);
 
-  const handleExport = (format) => {
+  // #3 Cross-department faculty export: a teacher's official schedule must show
+  // every assignment across ALL programs/departments, not only those in the
+  // current page filter. For a Program-by-Teacher export we pull each involved
+  // teacher's complete schedule for this term and merge it (de-duplicated by
+  // id). The current rows are kept as a seed so nothing is lost if a fetch
+  // fails. The faculty endpoint is not program-scoped, so it returns the
+  // teacher's assignments from other departments too.
+  const collectCrossDeptRows = async (rows) => {
+    const facultyIds = [...new Set(
+      rows.map((r) => String(r.faculty?._id || r.faculty || '')).filter(Boolean)
+    )];
+    const merged = new Map();
+    rows.forEach((r) => { if (r?._id) merged.set(String(r._id), r); });
+
+    const results = await Promise.allSettled(
+      facultyIds.map((id) => scheduleAPI.getFacultySchedule(id, {
+        academicYear: filters.academicYear,
+        semester: filters.semester,
+      }))
+    );
+    results.forEach((res) => {
+      if (res.status === 'fulfilled') {
+        (res.value.data.data || []).forEach((s) => { if (s?._id) merged.set(String(s._id), s); });
+      }
+    });
+    return [...merged.values()];
+  };
+
+  const handleExport = async (format) => {
     setShowExportMenu(false);
 
     if (exportRows.length === 0) {
@@ -825,7 +867,16 @@ const SchedulePage = () => {
           preparedByRole: ROLE_LABELS[user.role] || 'Scheduling Officer',
         }
       : {};
-    const formFilters = { ...filters, ...preparedByInfo };
+    // Dynamic signatories: Dean & Campus Director from their accounts, plus a
+    // per-program Chairperson map the exporters use to pick the right chair
+    // (for Program by Teacher, the chair of the teacher's highest-load program).
+    // The export falls back to blank lines if these aren't available.
+    const signatoryInfo = {
+      dean: signatories?.dean || '',
+      director: signatories?.campusDirector || '',
+      chairpersons: signatories?.chairpersons || {},
+    };
+    const formFilters = { ...filters, ...preparedByInfo, ...signatoryInfo, orientation: exportOrientation };
 
     try {
       switch (format) {
@@ -841,18 +892,23 @@ const SchedulePage = () => {
           exportSectionProgram(exportRows, formFilters);
           toast.success('Opening Program by Section');
           break;
-        case 'program-teacher':
-          // Faculty records carry the degrees and designation the form prints
-          exportFacultyProgram(exportRows, formFilters, facultyById);
-          toast.success('Opening Program by Teacher');
+        case 'program-teacher': {
+          // Faculty records carry the degrees and designation the form prints.
+          // Pull each teacher's complete cross-department schedule first.
+          const teacherRows = await collectCrossDeptRows(exportRows);
+          exportFacultyProgram(teacherRows, formFilters, facultyById);
+          toast.success('Opening Program by Teacher (all departments)');
           break;
+        }
         case 'program-section-xlsx':
           // The same form as a workbook the registrar can edit
           exportSectionProgramExcel(exportRows, formFilters);
           break;
-        case 'program-teacher-xlsx':
-          exportFacultyProgramExcel(exportRows, formFilters, facultyById);
+        case 'program-teacher-xlsx': {
+          const teacherRows = await collectCrossDeptRows(exportRows);
+          exportFacultyProgramExcel(teacherRows, formFilters, facultyById);
           break;
+        }
         case 'pdf':
           exportToPrintableHTML(exportRows, filters);
           toast.success('Opening print preview');
@@ -965,6 +1021,26 @@ const SchedulePage = () => {
                       {selectedSchedules.length > 0
                         ? `${exportRows.length} selected schedule(s)`
                         : `${exportRows.length} schedule(s) in view`}
+                    </div>
+                    {/* Orientation applies to the official CTU form exports */}
+                    <div className="px-4 py-2 border-b border-gray-100 dark:border-gray-700">
+                      <div className="text-[11px] uppercase tracking-wide text-gray-400 mb-1.5">Official form orientation</div>
+                      <div className="flex gap-1.5">
+                        {['landscape', 'portrait'].map((o) => (
+                          <button
+                            key={o}
+                            type="button"
+                            onClick={() => setExportOrientation(o)}
+                            className={`flex-1 rounded-md px-2 py-1 text-xs font-medium capitalize transition-colors ${
+                              exportOrientation === o
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-700 dark:text-gray-300'
+                            }`}
+                          >
+                            {o}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                     {[
                       { key: 'program-section', label: 'Program by Section (CTU form)', Icon: FileText },
@@ -1278,14 +1354,25 @@ const SchedulePage = () => {
                     <li key={idx}>• {conflict.message || conflict.type}</li>
                   ))}
                 </ul>
-                {conflicts.length > 5 && (
-                  <button
-                    onClick={() => setShowConflictWarning(true)}
-                    className="mt-2 text-xs font-medium text-red-700 dark:text-red-300 hover:underline"
-                  >
-                    View all {conflicts.length}
-                  </button>
-                )}
+                <div className="mt-2 flex flex-wrap items-center gap-3">
+                  {conflicts.length > 5 && (
+                    <button
+                      onClick={() => setShowConflictWarning(true)}
+                      className="text-xs font-medium text-red-700 dark:text-red-300 hover:underline"
+                    >
+                      View all {conflicts.length}
+                    </button>
+                  )}
+                  {canEditSchedules && (
+                    <button
+                      onClick={() => setShowConflictResolver(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+                    >
+                      <Wand2 size={14} />
+                      Resolve automatically
+                    </button>
+                  )}
+                </div>
               </div>
               <button
                 onClick={() => {
@@ -1633,6 +1720,18 @@ const SchedulePage = () => {
       {showConflictWarning && conflicts.length > 0 && (
         <ConflictWarning conflicts={conflicts} onDismiss={() => setShowConflictWarning(false)} />
       )}
+
+      {/* Automatic conflict resolution */}
+      <ConflictResolverModal
+        open={showConflictResolver}
+        onClose={() => setShowConflictResolver(false)}
+        academicYear={filters.academicYear}
+        semester={filters.semester}
+        onApplied={() => {
+          reloadSchedulesFromCache();
+          handleCheckConflicts();
+        }}
+      />
 
       {/* Confirm Dialog */}
       <ConfirmDialog

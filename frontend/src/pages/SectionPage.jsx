@@ -816,7 +816,7 @@ const SectionPage = () => {
             </div>
           </div>
           <p className="text-gray-600 dark:text-gray-400 text-sm md:text-base">
-            Create and manage sections with Day/Night shift indicators. Click a section to see who is enrolled.
+            Create and manage sections with Day/Evening shift indicators. Click a section to see who is enrolled.
           </p>
           <CurrentTermBar />
           {!loading && homeless.length > 0 && (
@@ -840,13 +840,13 @@ const SectionPage = () => {
           )}
         </div>
 
-        {/* Statistics Cards. Day and Night double as quick shift filters. */}
+        {/* Statistics Cards. Day and Evening double as quick shift filters. */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4 mb-6">
           <StatCard loading={loading} icon={BookOpen} label="Total" value={stats.total} hint="Sections" tone="indigo" onClick={clearFilters} title="Show all sections" />
 
           <StatCard loading={loading} icon={Sun} label="Day" value={stats.day} hint="Day shift · click to filter" tone="yellow" active={filterShift === 'Day'} onClick={() => toggleShift('Day')} title="Filter Day shift" />
 
-          <StatCard loading={loading} icon={Moon} label="Night" value={stats.night} hint="Night shift · click to filter" tone="blue" active={filterShift === 'Night'} onClick={() => toggleShift('Night')} title="Filter Night shift" />
+          <StatCard loading={loading} icon={Moon} label="Evening" value={stats.night} hint="Evening shift · click to filter" tone="blue" active={filterShift === 'Night'} onClick={() => toggleShift('Night')} title="Filter Evening shift" />
 
           <StatCard loading={loading} icon={Users} label="Students" value={stats.totalStudents} hint="Total Enrolled" tone="blue" />
 
@@ -914,7 +914,7 @@ const SectionPage = () => {
               >
                 <option value="">All Shifts</option>
                 <option value="Day">Day</option>
-                <option value="Night">Night</option>
+                <option value="Night">Evening</option>
               </select>
 
               <select

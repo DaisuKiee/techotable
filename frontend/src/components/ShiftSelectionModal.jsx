@@ -123,7 +123,7 @@ const ShiftSelectionModal = ({ user, onShiftSelected }) => {
                   size={48} 
                 />
               </div>
-              <h3 className="text-2xl font-bold text-gray-900 mb-2">Night Shift</h3>
+              <h3 className="text-2xl font-bold text-gray-900 mb-2">Evening Shift</h3>
               <p className="text-gray-600 text-center mb-3 text-sm">
                 Evening classes for working students
               </p>

@@ -25,7 +25,9 @@ const {
   savePreviewedSchedules,
   bulkCreateSchedules,
   checkORToolsStatus,
-  getConflicts
+  getConflicts,
+  getConflictResolutions,
+  applyConflictResolution
 } = require('../controllers/schedule.controller');
 const { protect, authorize } = require('../middleware/auth.middleware');
 const { checkProgramAccess } = require('../middleware/programAccess.middleware');
@@ -74,6 +76,9 @@ router.get('/faculty/:facultyId', getFacultySchedule);
 // further down, GET /conflicts was captured by '/:id' and ran
 // findById('conflicts') - a CastError and a 500 on every dashboard load.
 router.get('/conflicts', authorize('admin', 'scheduling_officer'), getConflicts);
+// Automatic conflict resolution — must also stay ABOVE '/:id'.
+router.get('/conflicts/resolutions', authorize('admin', 'scheduling_officer'), getConflictResolutions);
+router.post('/conflicts/resolve', authorize('admin', 'scheduling_officer'), applyConflictResolution);
 router.get('/generation-info/:sectionId', authorize('admin', 'scheduling_officer', 'program_manager'), require('../controllers/generationInfo.controller').getGenerationInfo);
 router.get('/:id', getScheduleById);
 router.post('/check-conflicts', checkConflicts);

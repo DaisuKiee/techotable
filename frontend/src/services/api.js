@@ -284,6 +284,15 @@ export const roomAPI = {
 };
 
 // ============== PROGRAM ENDPOINTS ==============
+// Official-export signatories, resolved from live accounts (Dean, Campus
+// Director, and each program's Chairperson). No names are stored/manual.
+export const signatoryAPI = {
+  get: () => api.get('/signatories'),
+  // Dean / Campus Director names shown on official exports
+  getInstitution: () => api.get('/signatories/institution'),
+  updateInstitution: (data) => api.put('/signatories/institution', data),
+};
+
 export const programAPI = {
   getAll: (params) => api.get('/programs', { params }),
   getById: (id) => api.get(`/programs/${id}`),
@@ -351,7 +360,10 @@ export const scheduleAPI = {
   deleteBuilderNote: (noteId) => api.delete(`/schedules/builder-assistant/memory/notes/${noteId}`),
   clearBuilderNotes: () => api.delete('/schedules/builder-assistant/memory/notes'),
   checkORToolsStatus: () => api.get('/schedules/ortools-status'),
-  getConflicts: (summary = false) => api.get(`/schedules/conflicts${summary ? '?summary=true' : ''}`)
+  getConflicts: (summary = false) => api.get(`/schedules/conflicts${summary ? '?summary=true' : ''}`),
+  // Automatic conflict resolution: propose conflict-free fixes, then apply one
+  getConflictResolutions: (params) => api.get('/schedules/conflicts/resolutions', { params }),
+  resolveConflict: (data) => api.post('/schedules/conflicts/resolve', data)
 };
 
 // ============== AI ENDPOINTS ==============

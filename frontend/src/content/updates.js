@@ -91,14 +91,14 @@ export const UPDATES = [
   {
     id: '2026-11-18',
     date: '2026-11-18',
-    title: 'Night-shift exports and class-space posting',
+    title: 'Evening-shift exports and class-space posting',
     summary:
       'Evening sections export on a grid that actually fits their hours, and only the teacher of a class can post to its class space.',
     changes: [
       {
         kind: 'fixed',
         text:
-          'Night-shift timetables exported on a daytime grid, so evening classes fell outside it. The export now runs to the hours those sections are taught.',
+          'Evening-shift timetables exported on a daytime grid, so evening classes fell outside it. The export now runs to the hours those sections are taught.',
       },
       {
         kind: 'improved',

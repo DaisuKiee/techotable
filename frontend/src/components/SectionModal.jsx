@@ -7,6 +7,7 @@ import {
 import { usePrograms } from '../hooks/usePrograms';
 import { roomAPI, termAPI, sectionAPI } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { shiftLabel } from '../utils/shiftLabel';
 
 
 const SectionModal = ({ section, faculty, onClose, onSubmit }) => {
@@ -136,7 +137,7 @@ const SectionModal = ({ section, faculty, onClose, onSubmit }) => {
             {formData.program}-{formData.yearLevel}{formData.sectionLetter}
           </div>
           <div className="text-sm opacity-90 mt-1">
-            {formData.shift} Shift • {formData.academicYear} • Semester {formData.semester}
+            {shiftLabel(formData.shift)} Shift • {formData.academicYear} • Semester {formData.semester}
           </div>
         </div>
 
@@ -230,7 +231,7 @@ const SectionModal = ({ section, faculty, onClose, onSubmit }) => {
                     }`}
                   >
                     {shift === 'Day' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-                    {shift}
+                    {shiftLabel(shift)}
                   </button>
                 ))}
               </div>

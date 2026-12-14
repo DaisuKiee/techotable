@@ -330,7 +330,7 @@ const ScheduleModal = ({ mode, schedule, subjects: propSubjects, sections: propS
                 className="w-full px-4 py-2.5 border-2 border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white transition-all"
               >
                 <option value="Day">Day Schedule (7:00 AM - 4:00 PM)</option>
-                <option value="Night">Night Schedule (4:00 PM - 10:00 PM)</option>
+                <option value="Night">Evening Schedule (4:00 PM - 10:00 PM)</option>
               </select>
             </div>
           </div>
